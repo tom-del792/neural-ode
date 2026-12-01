@@ -34,6 +34,10 @@ class FitSettings:
         lbfgs_steps: Number of L-BFGS steps on all training patients, after Adam.
         eval_every: Adam steps between two evaluations on all patients.
         clip: Maximal global norm of an Adam gradient.
+        weight_decay: Decay of the weight matrices (arrays of two or more
+            dimensions) in the Adam phase, AdamW; 0 is plain Adam. Biases and
+            vectors such as the parameters of an error model are not decayed.
+            L-BFGS optimizes the loss without it.
     """
 
     batch_size: int
@@ -42,6 +46,7 @@ class FitSettings:
     lbfgs_steps: int
     eval_every: int
     clip: float = 1.0
+    weight_decay: float = 0.0
 
 
 def is_trainable(leaf: Any) -> bool:
@@ -100,7 +105,16 @@ def fit(
 
     # Adam on batches of patients
     schedule = optax.cosine_decay_schedule(settings.learning_rate, max(settings.adam_steps, 1), alpha=0.01)
-    adam = optax.chain(optax.clip_by_global_norm(settings.clip), optax.adam(schedule))
+    if settings.weight_decay > 0:
+
+        def matrices(p: Model) -> Model:
+            """True for the weight matrices, which are decayed."""
+            return jax.tree.map(lambda leaf: leaf.ndim >= 2, p)
+
+        optimizer = optax.adamw(schedule, weight_decay=settings.weight_decay, mask=matrices)
+    else:
+        optimizer = optax.adam(schedule)
+    adam = optax.chain(optax.clip_by_global_norm(settings.clip), optimizer)
 
     @jax.jit
     def adam_step(p: Model, state: optax.OptState, *arrays: jax.Array) -> tuple[Model, optax.OptState]:

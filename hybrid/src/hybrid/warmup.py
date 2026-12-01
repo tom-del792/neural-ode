@@ -14,7 +14,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from hybrid.config import Config, read_config
+from hybrid.config import DataConfig, LearningConfig, read_data_config, read_learning_config
 from hybrid.data.dataset import STREAM_TRAINING, Panel, generate_panel, rng
 from hybrid.data.io import load_panel, save_panel
 from hybrid.evaluation.metrics import panel_metrics
@@ -23,7 +23,7 @@ from hybrid.nn.panel import PanelNetwork
 from hybrid.runs import dataset_path, new_run, runs_dir
 from hybrid.training.checkpoint import load_weights, save_weights
 from hybrid.training.fit import FitSettings, fit
-from hybrid.training.loss import ErrorModel, gaussian_nll
+from hybrid.training.loss import ErrorModel, gaussian_nll, mean_squared_error
 
 logger = logging.getLogger(__name__)
 
@@ -35,8 +35,8 @@ class WarmupModel(eqx.Module):
     error: ErrorModel
 
 
-def dataset(config: Config, regenerate: bool = False) -> Panel:
-    """The panel of a case: loaded from its file, or generated and saved if it does not exist."""
+def dataset(config: DataConfig, regenerate: bool = False) -> Panel:
+    """The panel of the data: loaded from its file, or generated and saved if it does not exist."""
     path = dataset_path(config)
     if path.is_file() and not regenerate:
         logger.info("dataset %s", path)
@@ -48,43 +48,71 @@ def dataset(config: Config, regenerate: bool = False) -> Panel:
     return panel
 
 
-def build(config: Config, panel: Panel) -> WarmupModel:
-    """The untrained model of a case, with the initial weights of its seed."""
-    network = PanelNetwork.create(panel, config.network, jax.random.PRNGKey(config.seed))
+def training_seed(data: DataConfig, learning: LearningConfig) -> int:
+    """The seed of the initial weights and the batches: of the network file, else of the data."""
+    return data.seed if learning.training.seed is None else learning.training.seed
+
+
+def training_rng(data: DataConfig, learning: LearningConfig) -> np.random.Generator:
+    """The random numbers of the batches of the training."""
+    if learning.training.seed is None:
+        return rng(data, STREAM_TRAINING)
+    return np.random.default_rng([learning.training.seed, STREAM_TRAINING])
+
+
+def build(data: DataConfig, learning: LearningConfig, panel: Panel) -> WarmupModel:
+    """The untrained model of a run, with the initial weights of the training seed."""
+    key = jax.random.PRNGKey(training_seed(data, learning))
+    network = PanelNetwork.create(panel, learning.network, key)
     return WarmupModel(network=network, error=ErrorModel.create(network.scale_out.scale))
 
 
-def loss(model: WarmupModel, times: jax.Array, x: jax.Array, y: jax.Array, mask: jax.Array) -> jax.Array:
-    """Negative log-likelihood of the measurements `y` of the patients `x`."""
+def loss(
+    model: WarmupModel,
+    times: jax.Array,
+    x: jax.Array,
+    y: jax.Array,
+    mask: jax.Array,
+    kind: str = "nll",
+) -> jax.Array:
+    """The loss of the measurements `y` of the patients `x`.
+
+    `nll` is the negative log-likelihood under the error model, which is
+    trained with the network; `mse` the mean squared error in units of the
+    scale of each observable, which leaves the error model as it is.
+    """
     prediction = model.network.predict(times, x)
+    if kind == "mse":
+        return mean_squared_error(prediction, y, model.network.scale_out.scale, mask)
     return gaussian_nll(prediction, y, model.error.sigma(prediction), mask)
 
 
-def train(config: Config, regenerate: bool = False) -> Path:
-    """Trains the network of a case and evaluates it.
+def train(data: DataConfig, learning: LearningConfig, regenerate: bool = False) -> Path:
+    """Trains a network on the data and evaluates it.
 
     Returns:
-        The directory of the run with `config.toml`, `run.json`, `weights.eqx`,
-        `log.csv`, `metrics.json` and the figures.
+        The directory of the run with `data.toml`, `network.toml`, `run.json`,
+        `weights.eqx`, `log.csv`, `metrics.json` and the figures.
     """
-    panel = dataset(config, regenerate)
-    directory = new_run(config)
+    panel = dataset(data, regenerate)
+    directory = new_run(data, learning)
     logger.info("run %s", directory)
     times = jnp.asarray(panel.times)
     parts = [panel.subset(train=True), panel.subset(train=False)]
     settings = FitSettings(
-        batch_size=config.training.batch_size,
-        adam_steps=config.training.adam_steps,
-        learning_rate=config.training.learning_rate,
-        lbfgs_steps=config.training.lbfgs_steps,
-        eval_every=config.training.eval_every,
+        batch_size=learning.training.batch_size,
+        adam_steps=learning.training.adam_steps,
+        learning_rate=learning.training.learning_rate,
+        lbfgs_steps=learning.training.lbfgs_steps,
+        eval_every=learning.training.eval_every,
+        weight_decay=learning.training.weight_decay,
     )
     model, log = fit(
-        build(config, panel),
-        lambda m, x, y, mask: loss(m, times, x, y, mask),
+        build(data, learning, panel),
+        lambda m, x, y, mask: loss(m, times, x, y, mask, learning.training.loss),
         *((part.x, part.y, part.mask) for part in parts),
         settings,
-        rng(config, STREAM_TRAINING),
+        training_rng(data, learning),
     )
     save_weights(directory / "weights.eqx", model)
     with (directory / "log.csv").open("w", newline="") as file:
@@ -95,12 +123,13 @@ def train(config: Config, regenerate: bool = False) -> Path:
     return directory
 
 
-def load(directory: Path) -> tuple[Config, Panel, WarmupModel]:
-    """The configuration, the panel and the trained model of a run."""
-    config = read_config(directory / "config.toml")
+def load(directory: Path) -> tuple[DataConfig, LearningConfig, Panel, WarmupModel]:
+    """The data and the learning configuration, the panel and the trained model of a run."""
+    data = read_data_config(directory / "data.toml")
+    learning = read_learning_config(directory / "network.toml")
     record = json.loads((directory / "run.json").read_text())
     panel = load_panel(runs_dir() / record["dataset"])
-    return config, panel, load_weights(directory / "weights.eqx", build(config, panel))
+    return data, learning, panel, load_weights(directory / "weights.eqx", build(data, learning, panel))
 
 
 def evaluate(directory: Path) -> dict:
@@ -110,7 +139,7 @@ def evaluate(directory: Path) -> dict:
         The metrics: errors per observable on the training and the validation
         patients, and the trained error model next to the one of the data.
     """
-    config, panel, model = load(directory)
+    data, learning, panel, model = load(directory)
     predict = jax.jit(lambda times, x: model.network.predict(times, x))
     times = jnp.asarray(panel.times)
     metrics: dict = {"observables": {}, "error_model": {}}
@@ -118,7 +147,7 @@ def evaluate(directory: Path) -> dict:
         prediction = np.asarray(predict(times, jnp.asarray(part.x)))
         metrics["observables"][name] = panel_metrics(prediction, part)
         metrics[f"n_{name}"] = len(part.x)
-    for k, (name, observable) in enumerate(config.observables.items()):
+    for k, (name, observable) in enumerate(data.observables.items()):
         metrics["error_model"][name] = {
             "proportional": float(model.error.proportional[k]),
             "proportional_data": observable.proportional,
@@ -136,13 +165,13 @@ def evaluate(directory: Path) -> dict:
         rows,
         dense,
         np.asarray(predict(jnp.asarray(dense), jnp.asarray(valid.x[rows]))),
-        f"{config.name}: validation patients",
+        f"{data.name}, {learning.name}: validation patients",
     )
     plot_parity(
         directory / "parity.png",
         valid,
         np.asarray(predict(times, jnp.asarray(valid.x))),
-        f"{config.name}: validation patients, all sampling times",
+        f"{data.name}, {learning.name}: validation patients, all sampling times",
     )
     log_path = directory / "log.csv"
     if log_path.is_file():
@@ -156,5 +185,5 @@ def evaluate(directory: Path) -> dict:
                 }
                 for row in csv.DictReader(file)
             ]
-        plot_learning(directory / "learning.png", log, f"{config.name}: training")
+        plot_learning(directory / "learning.png", log, f"{data.name}, {learning.name}: training")
     return metrics

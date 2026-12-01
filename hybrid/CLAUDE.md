@@ -35,16 +35,24 @@ uv run pre-commit install
 uv run pytest          # unit tests (-n 4 with pytest-xdist)
 tox r -e ruff          # lint and format check
 
-uv run hybrid generate configs/warmup_absorption.toml   # simulate the panel of a case
-uv run hybrid train configs/warmup_apixaban.toml        # generate if missing, train, evaluate
+uv run hybrid generate configs/data/warmup_absorption.toml                      # simulate the panel of the data
+uv run hybrid train configs/data/warmup_apixaban.toml configs/networks/mlp.toml # generate if missing, train, evaluate
 uv run hybrid evaluate <run directory>                  # metrics and figures from saved weights
-uv run python examples/warmup.py configs/warmup_apixaban.toml ../docs/content/images/warmup-fits.png
+uv run python examples/warmup.py configs/data/warmup_apixaban.toml configs/networks/mlp.toml ../docs/content/images/warmup-fits.png
 ```
 
 ## Structure
 
-- `configs/`: one TOML file per case, read by `src/hybrid/config.py`.
-  `warmup_absorption.toml` is the small test model (`docs/content/examples/absorption.xml`).
+- `configs/`: a run is two TOML files, read by `src/hybrid/config.py`:
+  `configs/data/` (`DataConfig`, `read_data_config`: SBML model, times, dose,
+  covariates, observables with noise, population, seed; the dataset hash
+  depends on it only) and `configs/networks/` (`LearningConfig`,
+  `read_learning_config`: `[network]` and `[training]`, with the options
+  `loss` (`nll` default, `mse`), `weight_decay` (AdamW on the weight matrices,
+  0 default) and `seed` (default the seed of the data)).
+  `data/warmup_absorption.toml` with `networks/mlp_small.toml` is the small test
+  model (`docs/content/examples/absorption.xml`); `data/warmup_apixaban.toml`
+  with `networks/mlp.toml` the warm-up of the documentation.
 - `src/hybrid/data/`: `population.py` (sampling), `simulate.py` (batched panel,
   noise), `dataset.py` (`Panel`, split by patient), `io.py`.
 - `src/hybrid/nn/`: `mlp.py` (with `zero_last`), `scaling.py` (`Scaler`, numpy
@@ -54,14 +62,16 @@ uv run python examples/warmup.py configs/warmup_apixaban.toml ../docs/content/im
 - `src/hybrid/evaluation/`: `metrics.py`, `plots.py`.
 - `src/hybrid/variants/`: the hybrid models A, B and C (empty so far).
 - `src/hybrid/runs.py`: `HYBRID_RUNS`, dataset files by hash, run directories
-  with `config.toml` and `run.json`. `warmup.py`: generate, train, evaluate.
+  `<data>/<network>/<time>-<commit>` with `data.toml`, `network.toml` and
+  `run.json`. `warmup.py`: generate, train, evaluate.
   `cli.py`: the command `hybrid`.
-- `notebooks/walkthrough_warmup.ipynb`: the warm-up on one case of `configs/`
-  (`CASE` in its cell tagged `parameters`, default `warmup_absorption`) step by
-  step, with the code (`inspect.getsource`) and the result of each step. Nothing
-  in it is specific to a case. It is the only source of the documentation page
-  (`docs/walkthroughs.sh` executes it with the default);
-  `tests/test_walkthrough.py` runs it for every case. Committed without outputs.
+- `notebooks/walkthrough_warmup.ipynb`: the warm-up of one run (`DATA` and
+  `NETWORK` in its cell tagged `parameters`, default `warmup_absorption` with
+  `mlp_small`) step by step, with the code (`inspect.getsource`) and the result
+  of each step. Nothing in it is specific to the data. It is the only source of
+  the documentation page (`docs/walkthroughs.sh` executes it with the default);
+  `tests/test_walkthrough.py` runs it for the pairs of `tests/conftest.py`
+  (`PAIRS`). Committed without outputs.
   A change of an interface it uses updates the notebook. A later variant gets
   its own `walkthrough_<variant>.ipynb`.
 - Tests write to a temporary `HYBRID_RUNS` (autouse fixture in `tests/conftest.py`).

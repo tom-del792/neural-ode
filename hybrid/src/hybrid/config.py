@@ -1,8 +1,16 @@
-"""The configuration of a case: one TOML file with everything specific to it.
+"""The configuration of a run: what is learned (data) and how (network and training).
 
-The code contains no model ids, doses, units or covariates. A case names its
-SBML model, how the patients differ (dose and covariates), what is measured
-(observables with their noise), the network and the training.
+The code contains no model ids, doses, units or covariates. Two TOML files
+describe a run:
+
+- the data (`configs/data/`, `DataConfig`): the SBML model, how the patients
+  differ (dose and covariates), what is measured (observables with their
+  noise), the population and the seed;
+- the learning (`configs/networks/`, `LearningConfig`): the network and its
+  training.
+
+The same data can be learned by different networks, and the same network can
+learn different data; the dataset of a run depends on the data only.
 """
 
 import hashlib
@@ -17,6 +25,7 @@ from sbml2jax.pinned import PinnedModel, fetch
 
 DISTRIBUTIONS = ("uniform", "loguniform", "choice")
 ACTIVATIONS = ("tanh", "relu", "gelu", "softplus")
+LOSSES = ("nll", "mse")
 
 
 class ConfigError(ValueError):
@@ -99,22 +108,40 @@ class NetworkConfig:
 
 @dataclass(frozen=True)
 class TrainingConfig:
-    """Settings of the training: Adam on batches of patients, then L-BFGS on all."""
+    """Settings of the training: Adam on batches of patients, then L-BFGS on all.
+
+    Attributes:
+        batch_size: Patients per Adam step.
+        adam_steps: Number of Adam steps.
+        learning_rate: Initial learning rate of Adam.
+        lbfgs_steps: Number of L-BFGS steps.
+        eval_every: Adam steps between two evaluations.
+        loss: `nll`, the negative log-likelihood under a trained error model,
+            or `mse`, the mean squared error of the standardized values.
+        weight_decay: Decay of the weight matrices in the Adam phase (AdamW);
+            0 is plain Adam.
+        seed: Seed of the initial weights and the batches; `None` takes the
+            seed of the data.
+    """
 
     batch_size: int
     adam_steps: int
     learning_rate: float
     lbfgs_steps: int
     eval_every: int
+    loss: str = "nll"
+    weight_decay: float = 0.0
+    seed: int | None = None
 
 
 @dataclass(frozen=True)
-class Config:
-    """A case, read from a TOML file with `read_config`.
+class DataConfig:
+    """The data of a run, read from a file of `configs/data/` with `read_data_config`.
 
     Attributes:
-        name: Name of the case, the directory of its runs.
-        seed: Seed of the population, the noise, the split and the training.
+        name: Name of the data, the directory of its runs.
+        seed: Seed of the population, the noise and the split, and of the training
+            unless the network file sets its own.
         model: The SBML model.
         times: Sampling times of every patient, in the time unit of the model.
         simulation_batch_size: Number of patients simulated at once.
@@ -127,8 +154,6 @@ class Config:
         n_subjects: Number of patients.
         validation_fraction: Fraction of the patients held out of the training.
         missing_fraction: Fraction of the measurements dropped at random.
-        network: Hidden layers of the network.
-        training: Settings of the training.
         text: The text of the file, copied into every run.
     """
 
@@ -146,8 +171,6 @@ class Config:
     n_subjects: int
     validation_fraction: float
     missing_fraction: float
-    network: NetworkConfig
-    training: TrainingConfig
     text: str
 
     @property
@@ -166,6 +189,23 @@ class Config:
         keys = ("seed", "model", "simulation", "dose", "covariates", "observables", "population")
         content = json.dumps({key: raw.get(key) for key in keys}, sort_keys=True)
         return hashlib.sha256(content.encode()).hexdigest()[:10]
+
+
+@dataclass(frozen=True)
+class LearningConfig:
+    """The network and its training, read from a file of `configs/networks/` with `read_learning_config`.
+
+    Attributes:
+        name: Name of the setup, the directory of its runs below the data.
+        network: Hidden layers of the network.
+        training: Settings of the training.
+        text: The text of the file, copied into every run.
+    """
+
+    name: str
+    network: NetworkConfig
+    training: TrainingConfig
+    text: str
 
 
 def _distribution(table: dict[str, Any], where: str) -> Distribution:
@@ -206,8 +246,8 @@ def _fraction(value: float, where: str) -> float:
     return float(value)
 
 
-def read_config(path: Path) -> Config:
-    """Reads and checks the TOML file of a case.
+def read_data_config(path: Path) -> DataConfig:
+    """Reads and checks a data file of `configs/data/`.
 
     Ids of the model (dose target, covariates, observables) are checked against
     the model when the data is generated, see `hybrid.data.simulate.panel_model`.
@@ -220,7 +260,6 @@ def read_config(path: Path) -> Config:
     raw = tomllib.loads(text)
     try:
         simulation, population = raw["simulation"], raw["population"]
-        network, training = raw["network"], raw["training"]
         times = tuple(float(time) for time in simulation["times"])
         if len(times) < 2 or any(b <= a for a, b in itertools.pairwise(times)):
             raise ConfigError("[simulation] times must be at least two increasing values")
@@ -235,9 +274,7 @@ def read_config(path: Path) -> Config:
             for o in observables.values()
         ):
             raise ConfigError("[observables] noise must be non-negative and not zero")
-        if network["activation"] not in ACTIVATIONS:
-            raise ConfigError(f"[network] activation must be one of {ACTIVATIONS}")
-        config = Config(
+        config = DataConfig(
             name=str(raw["name"]),
             seed=int(raw["seed"]),
             model=_model(raw["model"], str(raw["name"]), path.parent),
@@ -259,6 +296,36 @@ def read_config(path: Path) -> Config:
             missing_fraction=_fraction(
                 population.get("missing_fraction", 0.0), "[population] missing_fraction"
             ),
+            text=text,
+        )
+    except KeyError as error:
+        raise ConfigError(f"{path.name}: missing {error}") from error
+    if config.n_subjects < 2 or config.simulation_batch_size < 1:
+        raise ConfigError("[population] n_subjects must be at least 2 and [simulation] batch_size at least 1")
+    if config.dose_target in config.covariates:
+        raise ConfigError(f"{config.dose_target!r} is the dose target and cannot be a covariate")
+    return config
+
+
+def read_learning_config(path: Path) -> LearningConfig:
+    """Reads and checks a file of `configs/networks/`: the network and its training.
+
+    Raises:
+        ConfigError: A table or key is missing or has a value which cannot be used.
+    """
+    path = Path(path)
+    text = path.read_text()
+    raw = tomllib.loads(text)
+    try:
+        network, training = raw["network"], raw["training"]
+        if network["activation"] not in ACTIVATIONS:
+            raise ConfigError(f"[network] activation must be one of {ACTIVATIONS}")
+        if training.get("loss", "nll") not in LOSSES:
+            raise ConfigError(f"[training] loss must be one of {LOSSES}")
+        if float(training.get("weight_decay", 0.0)) < 0:
+            raise ConfigError("[training] weight_decay must not be negative")
+        return LearningConfig(
+            name=str(raw["name"]),
             network=NetworkConfig(
                 width=int(network["width"]),
                 depth=int(network["depth"]),
@@ -270,13 +337,11 @@ def read_config(path: Path) -> Config:
                 learning_rate=float(training["learning_rate"]),
                 lbfgs_steps=int(training["lbfgs_steps"]),
                 eval_every=int(training["eval_every"]),
+                loss=str(training.get("loss", "nll")),
+                weight_decay=float(training.get("weight_decay", 0.0)),
+                seed=int(training["seed"]) if "seed" in training else None,
             ),
             text=text,
         )
     except KeyError as error:
         raise ConfigError(f"{path.name}: missing {error}") from error
-    if config.n_subjects < 2 or config.simulation_batch_size < 1:
-        raise ConfigError("[population] n_subjects must be at least 2 and [simulation] batch_size at least 1")
-    if config.dose_target in config.covariates:
-        raise ConfigError(f"{config.dose_target!r} is the dose target and cannot be a covariate")
-    return config

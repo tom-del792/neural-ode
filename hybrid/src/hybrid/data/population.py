@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from hybrid.config import Config, Distribution
+from hybrid.config import DataConfig, Distribution
 
 
 def sample(distribution: Distribution, n: int, rng: np.random.Generator) -> np.ndarray:
@@ -14,7 +14,7 @@ def sample(distribution: Distribution, n: int, rng: np.random.Generator) -> np.n
     return rng.uniform(distribution.low, distribution.high, size=n)
 
 
-def sample_population(config: Config, rng: np.random.Generator) -> np.ndarray:
+def sample_population(config: DataConfig, rng: np.random.Generator) -> np.ndarray:
     """The patients of a case.
 
     Returns:

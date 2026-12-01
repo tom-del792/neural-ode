@@ -1,18 +1,18 @@
-"""The apixaban case of `configs/`: its ids exist in the pinned model (downloads the model once)."""
+"""The apixaban data of `configs/data/`: its ids exist in the pinned model (downloads the model once)."""
 
 from pathlib import Path
 
 import numpy as np
 
-from hybrid.config import read_config
+from hybrid.config import read_data_config
 from hybrid.data.dataset import generate_panel
 
-from .conftest import write_case
+from .conftest import write_data
 
 
 def test_small_apixaban_panel(tmp_path: Path) -> None:
-    config = read_config(
-        write_case(tmp_path, "warmup_apixaban.toml", n_subjects=4, times="[0, 60, 240, 1440]")
+    config = read_data_config(
+        write_data(tmp_path, "warmup_apixaban.toml", n_subjects=4, times="[0, 60, 240, 1440]")
     )
     panel = generate_panel(config)
     assert panel.x_names == ("PODOSE_api", "BW", "KI__f_renal_function", "f_cirrhosis")

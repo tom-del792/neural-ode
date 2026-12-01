@@ -2,7 +2,8 @@
 # pharmacokinetics and pharmacodynamics of a panel of virtual patients, which is
 # simulated with the mechanistic apixaban model.
 #
-# Everything specific to the case is in this file; a new substance is a new file.
+# The data of the case: model, patients, doses, observables and noise; a new
+# substance is a new file. The network and its training are in configs/networks/.
 
 name = "warmup_apixaban"
 seed = 0
@@ -63,15 +64,3 @@ additive = 0.0
 n_subjects = 256
 validation_fraction = 0.25  # of the patients, never seen in training
 missing_fraction = 0.0  # of the measurements, dropped at random
-
-[network]
-width = 64
-depth = 3
-activation = "tanh"
-
-[training]
-batch_size = 32  # patients per Adam step
-adam_steps = 4000
-learning_rate = 3e-3
-lbfgs_steps = 300
-eval_every = 100

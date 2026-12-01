@@ -1,0 +1,19 @@
+# A multilayer perceptron and its training: Adam on batches of patients, then
+# L-BFGS on all training patients. Used with configs/data/warmup_apixaban.toml.
+
+name = "mlp"
+
+[network]
+width = 64  # units of a hidden layer
+depth = 3  # hidden layers
+activation = "tanh"  # tanh, relu, gelu or softplus
+
+[training]
+batch_size = 32  # patients per Adam step
+adam_steps = 4000
+learning_rate = 3e-3  # decays on a cosine to 1 %
+lbfgs_steps = 300
+eval_every = 100  # Adam steps between two evaluations
+loss = "nll"  # nll: negative log-likelihood with a trained error model; mse: mean squared error
+weight_decay = 0.0  # decay of the weight matrices in the Adam phase (AdamW); 0 is plain Adam
+# seed = 1  # of the initial weights and the batches; without it the seed of the data

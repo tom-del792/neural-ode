@@ -23,6 +23,23 @@ def gaussian_nll(
     return jnp.sum(jnp.where(mask, terms, 0.0)) / jnp.sum(mask)
 
 
+def mean_squared_error(
+    prediction: jax.Array, observation: jax.Array, scale: jax.Array, mask: jax.Array
+) -> jax.Array:
+    """Mean squared error of the measurements which exist, in units of the scale of each observable.
+
+    Args:
+        prediction: Predicted values `(..., n_observables)`.
+        observation: Measurements, of the shape of `prediction`; values without
+            a measurement are ignored and may be anything finite.
+        scale: Scale of every observable `(n_observables,)`, so that each
+            contributes in its own units.
+        mask: Which measurements exist, of the shape of `prediction`.
+    """
+    residual = jnp.where(mask, (observation - prediction) / scale, 0.0)
+    return jnp.sum(residual**2) / jnp.sum(mask)
+
+
 def _inverse_softplus(value: np.ndarray) -> np.ndarray:
     return np.log(np.expm1(value))
 

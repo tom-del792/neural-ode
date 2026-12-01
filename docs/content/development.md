@@ -65,14 +65,14 @@ tox r -e ruff                                  # lint and format check
 | file | checks |
 | --- | --- |
 | `tests/test_package.py` | the package imports, double precision is enabled through `sbml2jax` |
-| `tests/test_config.py` | the cases of `configs/` are read; a wrong or missing value is a `ConfigError`; the hash of a dataset changes with the data settings only |
+| `tests/test_config.py` | the data and network files of `configs/` are read; a wrong or missing value is a `ConfigError`; the hash of a dataset changes with the data settings only; the options `loss`, `weight_decay` and `seed` of the training and their defaults |
 | `tests/test_data.py` | sampled patients are within their bounds and reproducible; the batched panel equals the simulation of each patient on its own; ids are checked against the model; noise, split by patient, saving and loading |
 | `tests/test_nn.py` | the network and its zero last layer; the scaling and its inverse; scaling constants are not trained |
-| `tests/test_training.py` | the negative log-likelihood and its mask; `fit` learns a function and its noise, returns the model with the lowest validation loss and is reproducible; saved weights |
+| `tests/test_training.py` | the negative log-likelihood and its mask; `fit` learns a function and its noise, returns the model with the lowest validation loss and is reproducible; saved weights; the mean squared error; AdamW decays the weight matrices |
 | `tests/test_evaluation.py` | metrics of a perfect and of a constant prediction; the figures are written |
-| `tests/test_warmup.py` | the warm-up on the small test model from the configuration to the evaluated run: files of the run, validation patients are predicted, evaluation from saved weights, command line |
-| `tests/test_walkthrough.py` | `notebooks/walkthrough_warmup.ipynb` runs from the first to the last cell for every case of `configs/` (the apixaban model is downloaded once) and is committed without outputs |
-| `tests/test_apixaban.py` | the ids of `configs/warmup_apixaban.toml` exist in the pinned apixaban model (downloads the model once) |
+| `tests/test_warmup.py` | the warm-up on the small test model from the configuration to the evaluated run: files of the run, validation patients are predicted, evaluation from saved weights, command line; a seed of the network file changes the initial weights, not the data; the mean squared error learns the panel |
+| `tests/test_walkthrough.py` | `notebooks/walkthrough_warmup.ipynb` runs from the first to the last cell for the data and network pairs of the tests (`warmup_absorption` with `mlp_small`, `warmup_apixaban` with `mlp`) (the apixaban model is downloaded once) and is committed without outputs |
+| `tests/test_apixaban.py` | the ids of `configs/data/warmup_apixaban.toml` exist in the pinned apixaban model (downloads the model once) |
 
 All tests but the last run without a network connection on `docs/content/examples/absorption.xml`, with the generated files in a temporary directory.
 
@@ -106,7 +106,7 @@ Some pages show files of the repository, included with `--8<--` (pymdownx.snippe
 | [Conversion issues](sbml2jax/conversion-issues.md) | `sbml2jax/docs/conversion-issues.md` | edited by hand |
 | [Home](index.md#a-first-simulation) | `sbml2jax/examples/first_simulation.py`, figure `docs/content/images/first-simulation.png` | `uv run python examples/first_simulation.py ../docs/content/images/first-simulation.png` in `sbml2jax/` |
 | [Generated module](sbml2jax/generated-module.md) | `docs/content/examples/absorption.py` | `uv run sbml2jax ../docs/content/examples/absorption.xml -o ../docs/content/examples/absorption.py` in `sbml2jax/` |
-| [Warm-up](hybrid/warmup.md) | `hybrid/configs/warmup_apixaban.toml`, figure `docs/content/images/warmup-fits.png` | `uv run python examples/warmup.py configs/warmup_apixaban.toml ../docs/content/images/warmup-fits.png` in `hybrid/` |
+| [Warm-up](hybrid/warmup.md) | `hybrid/configs/data/warmup_apixaban.toml`, `hybrid/configs/networks/mlp.toml`, figure `docs/content/images/warmup-fits.png` | `uv run python examples/warmup.py configs/data/warmup_apixaban.toml configs/networks/mlp.toml ../docs/content/images/warmup-fits.png` in `hybrid/` |
 | [Pinned models](sbml2jax/models.md) | `sbml2jax/examples/models/models.toml`, `sbml2jax/examples/verify_model.py` | edited by hand |
 
 The workflow `.github/workflows/docs.yml` regenerates `docs/content/examples/absorption.py` and fails if it differs from the committed file, executes the walk-throughs, builds the site with `--strict` on every pull request, and publishes it to GitHub Pages on every push to `main`. The site is https://matthiaskoenig.github.io/neural-ode/; GitHub Pages is enabled in the settings of the repository (Pages, source "GitHub Actions").

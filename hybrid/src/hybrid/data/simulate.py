@@ -7,10 +7,10 @@ import jax.numpy as jnp
 import numpy as np
 from sbml2jax.model import JaxModel, Segment, SolverSettings
 
-from hybrid.config import Config, ConfigError
+from hybrid.config import ConfigError, DataConfig
 
 
-def panel_model(config: Config) -> JaxModel:
+def panel_model(config: DataConfig) -> JaxModel:
     """The mechanistic model of a case, with its ids checked against the configuration.
 
     Raises:
@@ -30,7 +30,7 @@ def panel_model(config: Config) -> JaxModel:
     return model
 
 
-def subject_simulator(model: JaxModel, config: Config) -> Callable[[jax.Array], jax.Array]:
+def subject_simulator(model: JaxModel, config: DataConfig) -> Callable[[jax.Array], jax.Array]:
     """The simulation of one patient as a function of its row of the population.
 
     The function maps the dose and the covariates `(len(config.subject_inputs),)`
@@ -52,7 +52,7 @@ def subject_simulator(model: JaxModel, config: Config) -> Callable[[jax.Array], 
     return simulate
 
 
-def simulate_panel(model: JaxModel, config: Config, x: np.ndarray) -> np.ndarray:
+def simulate_panel(model: JaxModel, config: DataConfig, x: np.ndarray) -> np.ndarray:
     """The observables of every patient without noise.
 
     The patients are simulated in batches of `config.simulation_batch_size` with
@@ -74,7 +74,9 @@ def simulate_panel(model: JaxModel, config: Config, x: np.ndarray) -> np.ndarray
     return y
 
 
-def add_noise(y_clean: np.ndarray, config: Config, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+def add_noise(
+    y_clean: np.ndarray, config: DataConfig, rng: np.random.Generator
+) -> tuple[np.ndarray, np.ndarray]:
     """Measurements of the simulated observables.
 
     Normal noise with `sigma = additive + proportional * value` per observable;

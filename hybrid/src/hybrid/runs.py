@@ -15,7 +15,7 @@ from datetime import datetime
 from importlib import metadata
 from pathlib import Path
 
-from hybrid.config import Config
+from hybrid.config import DataConfig, LearningConfig
 
 #: environment variable with the directory of the generated files
 RUNS_ENV = "HYBRID_RUNS"
@@ -26,8 +26,8 @@ def runs_dir() -> Path:
     return Path(os.environ.get(RUNS_ENV, Path.home() / ".cache" / "hybrid" / "runs"))
 
 
-def dataset_path(config: Config) -> Path:
-    """File of the dataset of a case; a change of the data settings gives another file."""
+def dataset_path(config: DataConfig) -> Path:
+    """File of the dataset of the data; a change of the data settings gives another file."""
     return runs_dir() / "datasets" / f"{config.name}-{config.data_hash()}" / "dataset.npz"
 
 
@@ -62,27 +62,31 @@ def commit() -> tuple[str, bool]:
         return "unknown", False
 
 
-def new_run(config: Config) -> Path:
-    """Creates the directory of a new run with `config.toml` and `run.json`.
+def new_run(data: DataConfig, learning: LearningConfig) -> Path:
+    """Creates the directory of a new run with `data.toml`, `network.toml` and `run.json`.
 
-    The directory is `<runs>/<name>/<time>-<commit>`. `run.json` holds what
-    produced the run: commit, seed, dataset, versions of the packages and the
-    device.
+    The directory is `<runs>/<data>/<network>/<time>-<commit>`. `run.json`
+    holds what produced the run: the names of the data and the network,
+    commit, the seeds of the data and the training, dataset, versions of the
+    packages and the device.
     """
     import jax
 
     head, dirty = commit()
     started = datetime.now().astimezone()
-    directory = runs_dir() / config.name / f"{started:%Y%m%d-%H%M%S}-{head[:7]}"
+    directory = runs_dir() / data.name / learning.name / f"{started:%Y%m%d-%H%M%S}-{head[:7]}"
     directory.mkdir(parents=True, exist_ok=False)
-    (directory / "config.toml").write_text(config.text)
+    (directory / "data.toml").write_text(data.text)
+    (directory / "network.toml").write_text(learning.text)
     record = {
-        "name": config.name,
+        "data": data.name,
+        "network": learning.name,
         "started": started.isoformat(timespec="seconds"),
         "commit": head,
         "uncommitted_changes": dirty,
-        "seed": config.seed,
-        "dataset": str(dataset_path(config).relative_to(runs_dir())),
+        "seed": data.seed,
+        "training_seed": data.seed if learning.training.seed is None else learning.training.seed,
+        "dataset": str(dataset_path(data).relative_to(runs_dir())),
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "device": jax.default_backend(),

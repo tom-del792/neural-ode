@@ -12,7 +12,7 @@ from hybrid.nn.mlp import mlp
 from hybrid.nn.scaling import Scaler
 from hybrid.training.checkpoint import load_weights, save_weights
 from hybrid.training.fit import FitSettings, fit
-from hybrid.training.loss import ErrorModel, gaussian_nll
+from hybrid.training.loss import ErrorModel, gaussian_nll, mean_squared_error
 
 SETTINGS = FitSettings(batch_size=16, adam_steps=300, learning_rate=1e-2, lbfgs_steps=30, eval_every=50)
 
@@ -25,6 +25,15 @@ def test_gaussian_nll() -> None:
     # values without a measurement do not change the loss or its gradient
     grad = jax.grad(gaussian_nll)(prediction, observation, sigma, mask)
     assert grad[2] == 0 and jnp.all(jnp.isfinite(grad))
+
+
+def test_mean_squared_error() -> None:
+    prediction, observation = jnp.asarray([[1.0, 10.0], [2.0, 0.0]]), jnp.asarray([[2.0, 30.0], [2.0, 99.0]])
+    scale, mask = jnp.asarray([1.0, 10.0]), jnp.asarray([[True, True], [True, False]])
+    # residuals in units of the scale: 1, 2 and 0; the missing measurement is ignored
+    np.testing.assert_allclose(
+        mean_squared_error(prediction, observation, scale, mask), 5.0 / 3.0, rtol=1e-12
+    )
 
 
 def test_error_model() -> None:
@@ -78,6 +87,24 @@ def test_fit() -> None:
     # constants are not trained
     np.testing.assert_array_equal(fitted.scaler.shift, model.scaler.shift)
     np.testing.assert_array_equal(fitted.error.scale, model.error.scale)
+
+
+def test_weight_decay() -> None:
+    """AdamW decays the weight matrices: they end smaller than with plain Adam."""
+    model, train, valid, loss = _regression()
+    norms = []
+    for weight_decay in (0.0, 0.5):
+        settings = FitSettings(
+            batch_size=16,
+            adam_steps=200,
+            learning_rate=1e-2,
+            lbfgs_steps=0,
+            eval_every=200,
+            weight_decay=weight_decay,
+        )
+        fitted, _ = fit(model, loss, train, valid, settings, np.random.default_rng(0))
+        norms.append(sum(float(jnp.sum(layer.weight**2)) for layer in fitted.network.layers))
+    assert norms[1] < 0.9 * norms[0]
 
 
 def test_fit_is_reproducible() -> None:

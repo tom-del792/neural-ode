@@ -21,3 +21,6 @@ docs/content/hybrid/walkthrough-warmup_files/
 
 # local helpers (e.g. serving the documentation), not part of the repository
 /local/
+
+# personal documentation for the thesis, not part of the repository
+/thesis-docs/

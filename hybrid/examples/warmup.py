@@ -1,11 +1,12 @@
-"""The warm-up of a case: generates the panel, trains the network, evaluates the run.
+"""The warm-up of a run: generates the panel, trains the network, evaluates the run.
 
-    uv run python examples/warmup.py                      # the apixaban case
-    uv run python examples/warmup.py configs/warmup_absorption.toml
-    uv run python examples/warmup.py configs/warmup_apixaban.toml ../docs/content/images/warmup-fits.png
+    uv run python examples/warmup.py                      # the apixaban data with configs/networks/mlp.toml
+    uv run python examples/warmup.py configs/data/warmup_absorption.toml configs/networks/mlp_small.toml
+    uv run python examples/warmup.py configs/data/warmup_apixaban.toml configs/networks/mlp.toml \
+        ../docs/content/images/warmup-fits.png
 
 The run is written below `HYBRID_RUNS` (default `~/.cache/hybrid/runs`). With a
-second argument, the figure of the fits is copied to that file; this is how
+third argument, the figure of the fits is copied to that file; this is how
 the figure of the documentation is regenerated.
 """
 
@@ -16,18 +17,24 @@ import sys
 from pathlib import Path
 
 from hybrid import warmup
-from hybrid.config import read_config
+from hybrid.config import read_data_config, read_learning_config
 
-DEFAULT = Path(__file__).parents[1] / "configs" / "warmup_apixaban.toml"
+CONFIGS = Path(__file__).parents[1] / "configs"
+DEFAULT_DATA = CONFIGS / "data" / "warmup_apixaban.toml"
+DEFAULT_NETWORK = CONFIGS / "networks" / "mlp.toml"
 
 
 def main() -> None:
     """Runs the warm-up and prints the errors on the validation patients."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    config = read_config(Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT)
-    run = warmup.train(config)
+    data = read_data_config(Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_DATA)
+    learning = read_learning_config(Path(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_NETWORK)
+    run = warmup.train(data, learning)
     metrics = json.loads((run / "metrics.json").read_text())
-    print(f"\n{config.name}: {metrics['n_train']} training and {metrics['n_valid']} validation patients")
+    print(
+        f"\n{data.name}, {learning.name}: {metrics['n_train']} training and"
+        f" {metrics['n_valid']} validation patients"
+    )
     print(f"{'observable':<18}{'R2':>8}{'NRMSE':>8}{'prop.':>8}{'(data)':>8}")
     for name, values in metrics["observables"]["valid"].items():
         error = metrics["error_model"][name]
@@ -36,8 +43,8 @@ def main() -> None:
             f"{error['proportional']:>8.3f}{error['proportional_data']:>8.3f}"
         )
     print(f"run: {run}")
-    if len(sys.argv) > 2:
-        shutil.copyfile(run / "fits.png", sys.argv[2])
+    if len(sys.argv) > 3:
+        shutil.copyfile(run / "fits.png", sys.argv[3])
 
 
 if __name__ == "__main__":

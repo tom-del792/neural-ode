@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from hybrid.config import Config
+from hybrid.config import DataConfig
 from hybrid.data.population import sample_population
 from hybrid.data.simulate import add_noise, panel_model, simulate_panel
 
@@ -12,7 +12,7 @@ from hybrid.data.simulate import add_noise, panel_model, simulate_panel
 STREAM_POPULATION, STREAM_NOISE, STREAM_SPLIT, STREAM_TRAINING = range(4)
 
 
-def rng(config: Config, stream: int) -> np.random.Generator:
+def rng(config: DataConfig, stream: int) -> np.random.Generator:
     """The random number generator of one stream of a case."""
     return np.random.default_rng([config.seed, stream])
 
@@ -68,7 +68,7 @@ def split_subjects(n: int, validation_fraction: float, generator: np.random.Gene
     return train
 
 
-def generate_panel(config: Config) -> Panel:
+def generate_panel(config: DataConfig) -> Panel:
     """Samples the patients of a case, simulates them and adds the noise."""
     x = sample_population(config, rng(config, STREAM_POPULATION))
     y_clean = simulate_panel(panel_model(config), config, x)
