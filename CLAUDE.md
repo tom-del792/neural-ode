@@ -10,10 +10,10 @@ commands of a module from its directory.
 - `sbml2jax/`: SBML to JAX converter and the roadrunner / SBML test suite
   verification (work package 1), see `sbml2jax/CLAUDE.md`.
 - `mlcore/`: generic machine learning building blocks in JAX (networks,
-  scaling, losses, `fit`, checkpoints) which `hybrid` uses, see
+  scaling, losses, `fit`, checkpoints) which `hybridode` uses, see
   `mlcore/CLAUDE.md`.
-- `hybrid/`: neural networks in the mechanistic model, data generation and
-  training (work package 2), see `hybrid/CLAUDE.md`.
+- `hybridode/`: neural networks in the mechanistic model, data generation and
+  training (work package 2), see `hybridode/CLAUDE.md`.
 - `docs/`: the documentation site, not a module: pages in `docs/content/`,
   `zensical.toml` and the build tools (`pyproject.toml`, `uv.lock`); run
   `uv sync`, `sh walkthroughs.sh` (pages from the walk-through notebooks of

@@ -1,0 +1,79 @@
+"""Shared fixtures: the configurations of `configs/`, and a small run which trains in seconds."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+from hybridode.config import DataConfig, LearningConfig, read_data_config, read_learning_config
+from hybridode.data.dataset import Panel, generate_panel
+from hybridode.runs import RUNS_ENV
+
+CONFIGS = Path(__file__).parents[1] / "configs"
+DATA = CONFIGS / "data"
+NETWORKS = CONFIGS / "networks"
+#: the data and the network which belong together, as the walk-through and the documentation use them
+PAIRS = (("warmup_absorption", "mlp_small"), ("warmup_apixaban", "mlp"))
+ABSORPTION_SBML = Path(__file__).parents[2] / "docs" / "content" / "examples" / "absorption.xml"
+
+
+def _copy(source: Path, directory: Path, values: dict[str, object]) -> Path:
+    """Copies a configuration with other values of keys (every `key = value` line of that key)."""
+    text = source.read_text()
+    # an absolute path with forward slashes, valid in TOML on every platform
+    model = f'path = "{ABSORPTION_SBML.as_posix()}"'
+    text = re.sub(r"^path = .*$", lambda _: model, text, flags=re.MULTILINE)
+    for key, value in values.items():
+        line = f"{key} = {value} "
+        text, count = re.subn(rf"^{key} = [^#\n]*", lambda _, line=line: line, text, flags=re.MULTILINE)
+        assert count >= 1, key
+    path = directory / source.name
+    path.write_text(text)
+    return path
+
+
+def write_data(directory: Path, source: str = "warmup_absorption.toml", **values: object) -> Path:
+    """Copies a data file of `configs/data/` with other values of keys."""
+    return _copy(DATA / source, directory, values)
+
+
+def write_network(directory: Path, source: str = "mlp_small.toml", **values: object) -> Path:
+    """Copies a file of `configs/networks/` with other values of keys."""
+    return _copy(NETWORKS / source, directory, values)
+
+
+@pytest.fixture(autouse=True)
+def runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Every test writes its generated files into its own directory."""
+    directory = tmp_path / "runs"
+    monkeypatch.setenv(RUNS_ENV, str(directory))
+    return directory
+
+
+@pytest.fixture(scope="session")
+def small_data(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The absorption data with few patients."""
+    return write_data(tmp_path_factory.mktemp("data"), n_subjects=48)
+
+
+@pytest.fixture(scope="session")
+def small_network(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The small network with few steps."""
+    return write_network(
+        tmp_path_factory.mktemp("network"), adam_steps=300, lbfgs_steps=20, eval_every=50, batch_size=16
+    )
+
+
+@pytest.fixture(scope="session")
+def small_config(small_data: Path) -> DataConfig:
+    return read_data_config(small_data)
+
+
+@pytest.fixture(scope="session")
+def small_learning(small_network: Path) -> LearningConfig:
+    return read_learning_config(small_network)
+
+
+@pytest.fixture(scope="session")
+def small_panel(small_config: DataConfig) -> Panel:
+    return generate_panel(small_config)

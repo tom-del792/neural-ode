@@ -1,7 +1,7 @@
 # mlcore
 
 Generic machine learning building blocks in JAX, shared by the modules of the
-monorepo (`hybrid` today, possibly simulation based inference later). Nothing
+monorepo (`hybridode` today, possibly simulation based inference later). Nothing
 here knows a mechanistic model or a substance: the modules train the arrays of
 any [equinox](https://docs.kidger.site/equinox/) pytree on a loss.
 

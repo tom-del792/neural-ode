@@ -1,6 +1,6 @@
 # mlcore
 
-Generic machine learning building blocks in JAX, used by `hybrid`: networks, scaling, losses, the optimization and saved weights.
+Generic machine learning building blocks in JAX, used by `hybridode`: networks, scaling, losses, the optimization and saved weights.
 
 ## mlcore.mlp
 

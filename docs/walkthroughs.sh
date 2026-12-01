@@ -8,8 +8,8 @@ set -eu
 docs=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-# generated files of the hybrid notebook (datasets, runs) go to the temporary directory
-export HYBRID_RUNS="$work/runs"
+# generated files of the hybridode notebook (datasets, runs) go to the temporary directory
+export HYBRIDODE_RUNS="$work/runs"
 
 # page MODULE NOTEBOOK PAGE: executes MODULE/notebooks/NOTEBOOK.ipynb, writes content/PAGE.md
 page() {
@@ -24,4 +24,4 @@ page() {
 }
 
 page sbml2jax walkthrough sbml2jax/walkthrough
-page hybrid walkthrough_warmup hybrid/walkthrough-warmup
+page hybridode walkthrough_warmup hybrid/walkthrough-warmup

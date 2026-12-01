@@ -6,8 +6,8 @@ This file provides guidance when working with code in this repository.
 
 `mlcore` holds the generic machine learning building blocks of the thesis
 "Hybrid neural-network ODE models for PK/PD" (supervisor Matthias König):
-networks, scaling, losses, optimization and checkpoints in JAX. `hybrid`
-depends on it; it must not depend on `hybrid` or `sbml2jax` or know anything
+networks, scaling, losses, optimization and checkpoints in JAX. `hybridode`
+depends on it; it must not depend on `hybridode` or `sbml2jax` or know anything
 about a mechanistic model, a substance or a panel of patients. Python >= 3.11
 (`.python-version` is 3.13, CI tests 3.13 and 3.14), hatchling (version in
 `src/mlcore/__init__.py`), environment pinned by `uv.lock`. Runtime
