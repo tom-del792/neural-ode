@@ -9,6 +9,7 @@ The repository is a monorepo. Every top-level directory is a module: a self-cont
 ```text
 .
 ├── sbml2jax/            # work package 1, see sbml2jax/CLAUDE.md
+├── mlcore/              # generic networks, losses and training, see mlcore/CLAUDE.md
 ├── hybrid/              # work package 2, see hybrid/CLAUDE.md
 ├── docs/                # this documentation, see below
 │   ├── content/         # the pages
@@ -49,6 +50,17 @@ The tests which need no network are `test_jaxmath.py`, `test_variables.py`, `tes
 
 After changes of the converter, rerun the full SBML test suite and commit the regenerated `testsuite/results.json` and `docs/testsuite.md`, see [Command line](sbml2jax/cli.md#sbml2jax-testsuite). Known gaps are documented in `sbml2jax/docs/conversion-issues.md`; fixing one updates the document and the results.
 
+## Checks of mlcore
+
+```bash
+cd mlcore
+uv sync --extra dev
+uv run pytest
+tox r -e ruff
+```
+
+The tests cover the network, the scaling, the losses, the optimization and the saved weights with small regression problems; nothing needs a model or a network connection. CI: `.github/workflows/mlcore.yml`.
+
 ## Checks of hybrid
 
 ```bash
@@ -58,7 +70,7 @@ uv run pytest                                  # unit tests
 tox r -e ruff                                  # lint and format check
 ```
 
-`sbml2jax` is a path dependency (`../sbml2jax`), so the CI workflow of `hybrid` also runs on changes of `sbml2jax`.
+`sbml2jax` and `mlcore` are path dependencies (`../sbml2jax`, `../mlcore`), so the CI workflow of `hybrid` also runs on changes of them.
 
 ### Tests of hybrid
 
@@ -67,8 +79,7 @@ tox r -e ruff                                  # lint and format check
 | `tests/test_package.py` | the package imports, double precision is enabled through `sbml2jax` |
 | `tests/test_config.py` | the data and network files of `configs/` are read; a wrong or missing value is a `ConfigError`; the hash of a dataset changes with the data settings only; the options `loss`, `weight_decay` and `seed` of the training and their defaults |
 | `tests/test_data.py` | sampled patients are within their bounds and reproducible; the batched panel equals the simulation of each patient on its own; ids are checked against the model; noise, split by patient, saving and loading |
-| `tests/test_nn.py` | the network and its zero last layer; the scaling and its inverse; scaling constants are not trained |
-| `tests/test_training.py` | the negative log-likelihood and its mask; `fit` learns a function and its noise, returns the model with the lowest validation loss and is reproducible; saved weights; the mean squared error; AdamW decays the weight matrices |
+| `tests/test_nn.py` | the network of the warm-up: scaled to the training patients, scaling constants are not trained |
 | `tests/test_evaluation.py` | metrics of a perfect and of a constant prediction; the figures are written |
 | `tests/test_warmup.py` | the warm-up on the small test model from the configuration to the evaluated run: files of the run, validation patients are predicted, evaluation from saved weights, command line; a seed of the network file changes the initial weights, not the data; the mean squared error learns the panel |
 | `tests/test_walkthrough.py` | `notebooks/walkthrough_warmup.ipynb` runs from the first to the last cell for the data and network pairs of the tests (`warmup_absorption` with `mlp_small`, `warmup_apixaban` with `mlp`) (the apixaban model is downloaded once) and is committed without outputs |

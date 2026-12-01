@@ -40,8 +40,7 @@ examples/        scripts which regenerate the figures of the documentation
 src/hybrid/
   config.py      reads and checks a case
   data/          population, simulation of the panel, noise, split, files
-  nn/            networks and their scaling
-  training/      loss, optimization, saved weights
+  nn/            the network of the warm-up (generic parts: ../mlcore)
   evaluation/    metrics and figures
   variants/      the hybrid models (next steps)
   runs.py        where generated files go, and what produced them

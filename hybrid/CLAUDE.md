@@ -13,17 +13,17 @@ the warm-up with plain networks is in `docs/content/hybrid/index.md` and
 `docs/content/roadmap.md` at the repository root.
 Python >= 3.11 (3.11 for Colab; `.python-version` is 3.13, CI tests 3.13 and 3.14), packaged
 with hatchling (version in `src/hybrid/__init__.py`), environment pinned by
-`uv.lock`. Runtime dependencies: `sbml2jax`, `jax`, `numpy`, `equinox`
-(networks and models as one pytree), `optax` (optimizers).
+`uv.lock`. Runtime dependencies: `sbml2jax`, `mlcore` (networks, losses, optimization),
+`jax`, `numpy`, `equinox` (networks and models as one pytree).
 
 ## Repository
 
 `hybrid` is a module of the monorepo `matthiaskoenig/neural-ode`; this
 directory is a self-contained package (own `pyproject.toml`, `uv.lock`,
-tests). `sbml2jax` is a path dependency on `../sbml2jax` (`[tool.uv.sources]`);
+tests). `sbml2jax` and `mlcore` are path dependencies on `../sbml2jax` and `../mlcore` (`[tool.uv.sources]`);
 never import files of it directly. Run all commands below from `hybrid/`. CI:
 `.github/workflows/hybrid.yml` at the repository root
-(`working-directory: hybrid`, runs on changes under `hybrid/` or `sbml2jax/`);
+(`working-directory: hybrid`, runs on changes under `hybrid/`, `sbml2jax/` or `mlcore/`);
 pre-commit: `.pre-commit-config.yaml` at the root.
 
 ## Commands
@@ -55,10 +55,9 @@ uv run python examples/warmup.py configs/data/warmup_apixaban.toml configs/netwo
   with `networks/mlp.toml` the warm-up of the documentation.
 - `src/hybrid/data/`: `population.py` (sampling), `simulate.py` (batched panel,
   noise), `dataset.py` (`Panel`, split by patient), `io.py`.
-- `src/hybrid/nn/`: `mlp.py` (with `zero_last`), `scaling.py` (`Scaler`, numpy
-  constants which are saved but not trained), `panel.py` (`PanelNetwork`).
-- `src/hybrid/training/`: `loss.py` (`gaussian_nll`, `ErrorModel`), `fit.py`
-  (Adam then L-BFGS on any pytree, best validation loss), `checkpoint.py`.
+- `src/hybrid/nn/panel.py`: `PanelNetwork`, built from `mlcore.mlp` and
+  `mlcore.scaling`. The generic parts (networks, scaling, losses, `fit`,
+  checkpoints) are in the module `mlcore`; change them there.
 - `src/hybrid/evaluation/`: `metrics.py`, `plots.py`.
 - `src/hybrid/variants/`: the hybrid models A, B and C (empty so far).
 - `src/hybrid/runs.py`: `HYBRID_RUNS`, dataset files by hash, run directories

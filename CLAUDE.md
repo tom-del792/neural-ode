@@ -9,6 +9,9 @@ commands of a module from its directory.
 
 - `sbml2jax/`: SBML to JAX converter and the roadrunner / SBML test suite
   verification (work package 1), see `sbml2jax/CLAUDE.md`.
+- `mlcore/`: generic machine learning building blocks in JAX (networks,
+  scaling, losses, `fit`, checkpoints) which `hybrid` uses, see
+  `mlcore/CLAUDE.md`.
 - `hybrid/`: neural networks in the mechanistic model, data generation and
   training (work package 2), see `hybrid/CLAUDE.md`.
 - `docs/`: the documentation site, not a module: pages in `docs/content/`,
@@ -17,7 +20,7 @@ commands of a module from its directory.
   the modules) and `uv run zensical build --strict` from `docs/`.
 
 New modules (hybrid models, PEtab SciML export) go into new top-level
-directories and depend on `sbml2jax` as a package, not by importing its files.
+directories and depend on `sbml2jax` and `mlcore` as packages, not by importing its files.
 Status reports for the supervisor are local files in `reports/<date>/`
 (markdown, Word, PDF), which is ignored by git: never commit a report or put
 it into `docs/`.

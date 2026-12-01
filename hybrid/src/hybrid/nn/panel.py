@@ -4,11 +4,11 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
+from mlcore.mlp import mlp
+from mlcore.scaling import Scaler
 
 from hybrid.config import NetworkConfig
 from hybrid.data.dataset import Panel
-from hybrid.nn.mlp import mlp
-from hybrid.nn.scaling import Scaler
 
 
 class PanelNetwork(eqx.Module):

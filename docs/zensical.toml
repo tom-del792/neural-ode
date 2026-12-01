@@ -60,6 +60,7 @@ nav = [
     { "sbml2jax.cli" = "api/cli.md" },
     { "sbml2jax.testsuite" = "api/testsuite.md" },
     { "hybrid" = "api/hybrid.md" },
+    { "mlcore" = "api/mlcore.md" },
   ] },
   { "References" = "references.md" },
   { "Contributing" = "development.md" },
@@ -115,7 +116,7 @@ link = "https://github.com/matthiaskoenig/neural-ode"
 default_handler = "python"
 
 [project.plugins.mkdocstrings.handlers.python]
-paths = ["../sbml2jax/src", "../hybrid/src"]
+paths = ["../sbml2jax/src", "../hybrid/src", "../mlcore/src"]
 
 [project.plugins.mkdocstrings.handlers.python.options]
 docstring_style = "google"

@@ -8,11 +8,11 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from hybrid.nn.mlp import mlp
-from hybrid.nn.scaling import Scaler
-from hybrid.training.checkpoint import load_weights, save_weights
-from hybrid.training.fit import FitSettings, fit
-from hybrid.training.loss import ErrorModel, gaussian_nll, mean_squared_error
+from mlcore.checkpoint import load_weights, save_weights
+from mlcore.fit import FitSettings, fit
+from mlcore.loss import ErrorModel, gaussian_nll, mean_squared_error
+from mlcore.mlp import mlp
+from mlcore.scaling import Scaler
 
 SETTINGS = FitSettings(batch_size=16, adam_steps=300, learning_rate=1e-2, lbfgs_steps=30, eval_every=50)
 

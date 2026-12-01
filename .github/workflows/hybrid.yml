@@ -1,14 +1,14 @@
 name: hybrid
 
-# changes of the hybrid module, of sbml2jax (a path dependency) or of this
+# changes of the hybrid module, of sbml2jax or mlcore (path dependencies) or of this
 # workflow run its checks
 on:
   push:
     branches: [develop, main]
-    paths: ["hybrid/**", "sbml2jax/**", ".github/workflows/hybrid.yml"]
+    paths: ["hybrid/**", "sbml2jax/**", "mlcore/**", ".github/workflows/hybrid.yml"]
   pull_request:
     branches: [develop, main]
-    paths: ["hybrid/**", "sbml2jax/**", ".github/workflows/hybrid.yml"]
+    paths: ["hybrid/**", "sbml2jax/**", "mlcore/**", ".github/workflows/hybrid.yml"]
   workflow_dispatch:
 
 permissions:

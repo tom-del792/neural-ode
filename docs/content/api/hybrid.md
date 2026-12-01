@@ -1,6 +1,6 @@
 # hybrid
 
-Neural networks on PK/PD data: the configuration of a case, data generation, networks, training and evaluation. See [Warm-up](../hybrid/warmup.md).
+Neural networks on PK/PD data: the configuration of a case, data generation, the network of the warm-up and evaluation; the generic networks, losses and training are in [mlcore](mlcore.md). See [Warm-up](../hybrid/warmup.md).
 
 ## hybrid.config
 
@@ -18,19 +18,7 @@ Neural networks on PK/PD data: the configuration of a case, data generation, net
 
 ## hybrid.nn
 
-::: hybrid.nn.mlp
-
-::: hybrid.nn.scaling
-
 ::: hybrid.nn.panel
-
-## hybrid.training
-
-::: hybrid.training.loss
-
-::: hybrid.training.fit
-
-::: hybrid.training.checkpoint
 
 ## hybrid.evaluation
 
