@@ -9,7 +9,8 @@ The repository is a monorepo. Every top-level directory is a module: a self-cont
 ```text
 .
 ├── sbml2jax/            # work package 1, see sbml2jax/CLAUDE.md
-├── hybrid/              # work package 2, see hybrid/CLAUDE.md
+├── mlcore/              # generic networks, losses and training, see mlcore/CLAUDE.md
+├── hybridode/              # work package 2, see hybridode/CLAUDE.md
 ├── docs/                # this documentation, see below
 │   ├── content/         # the pages
 │   ├── zensical.toml    # configuration of the site
@@ -49,30 +50,40 @@ The tests which need no network are `test_jaxmath.py`, `test_variables.py`, `tes
 
 After changes of the converter, rerun the full SBML test suite and commit the regenerated `testsuite/results.json` and `docs/testsuite.md`, see [Command line](sbml2jax/cli.md#sbml2jax-testsuite). Known gaps are documented in `sbml2jax/docs/conversion-issues.md`; fixing one updates the document and the results.
 
-## Checks of hybrid
+## Checks of mlcore
 
 ```bash
-cd hybrid
+cd mlcore
+uv sync --extra dev
+uv run pytest
+tox r -e ruff
+```
+
+The tests cover the network, the scaling, the losses, the optimization and the saved weights with small regression problems; nothing needs a model or a network connection. CI: `.github/workflows/mlcore.yml`.
+
+## Checks of hybridodeode
+
+```bash
+cd hybridode
 uv sync --extra dev
 uv run pytest                                  # unit tests
 tox r -e ruff                                  # lint and format check
 ```
 
-`sbml2jax` is a path dependency (`../sbml2jax`), so the CI workflow of `hybrid` also runs on changes of `sbml2jax`.
+`sbml2jax` and `mlcore` are path dependencies (`../sbml2jax`, `../mlcore`), so the CI workflow of `hybridode` also runs on changes of them.
 
-### Tests of hybrid
+### Tests of hybridodeode
 
 | file | checks |
 | --- | --- |
 | `tests/test_package.py` | the package imports, double precision is enabled through `sbml2jax` |
-| `tests/test_config.py` | the cases of `configs/` are read; a wrong or missing value is a `ConfigError`; the hash of a dataset changes with the data settings only |
+| `tests/test_config.py` | the data and network files of `configs/` are read; a wrong or missing value is a `ConfigError`; the hash of a dataset changes with the data settings only; the options `loss`, `weight_decay` and `seed` of the training and their defaults |
 | `tests/test_data.py` | sampled patients are within their bounds and reproducible; the batched panel equals the simulation of each patient on its own; ids are checked against the model; noise, split by patient, saving and loading |
-| `tests/test_nn.py` | the network and its zero last layer; the scaling and its inverse; scaling constants are not trained |
-| `tests/test_training.py` | the negative log-likelihood and its mask; `fit` learns a function and its noise, returns the model with the lowest validation loss and is reproducible; saved weights |
+| `tests/test_nn.py` | the network of the warm-up: scaled to the training patients, scaling constants are not trained |
 | `tests/test_evaluation.py` | metrics of a perfect and of a constant prediction; the figures are written |
-| `tests/test_warmup.py` | the warm-up on the small test model from the configuration to the evaluated run: files of the run, validation patients are predicted, evaluation from saved weights, command line |
-| `tests/test_walkthrough.py` | `notebooks/walkthrough_warmup.ipynb` runs from the first to the last cell for every case of `configs/` (the apixaban model is downloaded once) and is committed without outputs |
-| `tests/test_apixaban.py` | the ids of `configs/warmup_apixaban.toml` exist in the pinned apixaban model (downloads the model once) |
+| `tests/test_warmup.py` | the warm-up on the small test model from the configuration to the evaluated run: files of the run, validation patients are predicted, evaluation from saved weights, command line; a seed of the network file changes the initial weights, not the data; the mean squared error learns the panel |
+| `tests/test_walkthrough.py` | `notebooks/walkthrough_warmup.ipynb` runs from the first to the last cell for the data and network pairs of the tests (`warmup_absorption` with `mlp_small`, `warmup_apixaban` with `mlp`) (the apixaban model is downloaded once) and is committed without outputs |
+| `tests/test_apixaban.py` | the ids of `configs/data/warmup_apixaban.toml` exist in the pinned apixaban model (downloads the model once) |
 
 All tests but the last run without a network connection on `docs/content/examples/absorption.xml`, with the generated files in a temporary directory.
 
@@ -89,12 +100,12 @@ uv run zensical build --strict       # the site in docs/site/, a broken link fai
 
 ## Walk-throughs
 
-Every module has a walk-through: a notebook in `<module>/notebooks/` which follows an example from the input to the output, step by step, with the code and the result of each step. The example is chosen in its cell tagged `parameters`: a model of `sbml2jax/examples/models/models.toml` or the id of an SBML test suite case, or a case of `hybrid/configs/`; nothing in the notebook is specific to it, and the tests run it for every model or case. It is the only source of the walk-through page of its module. `docs/walkthroughs.sh` executes it with its default (the small absorption model) in the environment of the module and writes it as a page with its figures (`docs/content/sbml2jax/walkthrough.md`, `docs/content/hybrid/walkthrough-warmup.md`); the pages are generated and not committed. The test `tests/test_walkthrough.py` of the module runs the notebook, so a change of the code which breaks it fails the checks of the module.
+Every module has a walk-through: a notebook in `<module>/notebooks/` which follows an example from the input to the output, step by step, with the code and the result of each step. The example is chosen in its cell tagged `parameters`: a model of `sbml2jax/examples/models/models.toml` or the id of an SBML test suite case, or a case of `hybridode/configs/`; nothing in the notebook is specific to it, and the tests run it for every model or case. It is the only source of the walk-through page of its module. `docs/walkthroughs.sh` executes it with its default (the small absorption model) in the environment of the module and writes it as a page with its figures (`docs/content/sbml2jax/walkthrough.md`, `docs/content/hybrid/walkthrough-warmup.md`); the pages are generated and not committed. The test `tests/test_walkthrough.py` of the module runs the notebook, so a change of the code which breaks it fails the checks of the module.
 
 | notebook | page |
 | --- | --- |
 | `sbml2jax/notebooks/walkthrough.ipynb` | [Walk-through](sbml2jax/walkthrough.md) |
-| `hybrid/notebooks/walkthrough_warmup.ipynb` | [Walk-through of the warm-up](hybrid/walkthrough-warmup.md) |
+| `hybridode/notebooks/walkthrough_warmup.ipynb` | [Walk-through of the warm-up](hybrid/walkthrough-warmup.md) |
 
 Notebooks are committed without outputs. A later hybrid variant gets its own notebook, `walkthrough_<variant>.ipynb`, and a line in `docs/walkthroughs.sh`.
 
@@ -106,7 +117,7 @@ Some pages show files of the repository, included with `--8<--` (pymdownx.snippe
 | [Conversion issues](sbml2jax/conversion-issues.md) | `sbml2jax/docs/conversion-issues.md` | edited by hand |
 | [Home](index.md#a-first-simulation) | `sbml2jax/examples/first_simulation.py`, figure `docs/content/images/first-simulation.png` | `uv run python examples/first_simulation.py ../docs/content/images/first-simulation.png` in `sbml2jax/` |
 | [Generated module](sbml2jax/generated-module.md) | `docs/content/examples/absorption.py` | `uv run sbml2jax ../docs/content/examples/absorption.xml -o ../docs/content/examples/absorption.py` in `sbml2jax/` |
-| [Warm-up](hybrid/warmup.md) | `hybrid/configs/warmup_apixaban.toml`, figure `docs/content/images/warmup-fits.png` | `uv run python examples/warmup.py configs/warmup_apixaban.toml ../docs/content/images/warmup-fits.png` in `hybrid/` |
+| [Warm-up](hybrid/warmup.md) | `hybridode/configs/data/warmup_apixaban.toml`, `hybridode/configs/networks/mlp.toml`, figure `docs/content/images/warmup-fits.png` | `uv run python examples/warmup.py configs/data/warmup_apixaban.toml configs/networks/mlp.toml ../docs/content/images/warmup-fits.png` in `hybridode/` |
 | [Pinned models](sbml2jax/models.md) | `sbml2jax/examples/models/models.toml`, `sbml2jax/examples/verify_model.py` | edited by hand |
 
 The workflow `.github/workflows/docs.yml` regenerates `docs/content/examples/absorption.py` and fails if it differs from the committed file, executes the walk-throughs, builds the site with `--strict` on every pull request, and publishes it to GitHub Pages on every push to `main`. The site is https://matthiaskoenig.github.io/neural-ode/; GitHub Pages is enabled in the settings of the repository (Pages, source "GitHub Actions").

@@ -1,0 +1,19 @@
+# A small multilayer perceptron with a short training, for the small absorption
+# model (configs/data/warmup_absorption.toml), which the tests run.
+
+name = "mlp_small"
+
+[network]
+width = 32  # units of a hidden layer
+depth = 2  # hidden layers
+activation = "tanh"  # tanh, relu, gelu or softplus
+
+[training]
+batch_size = 32  # patients per Adam step
+adam_steps = 1500
+learning_rate = 3e-3  # decays on a cosine to 1 %
+lbfgs_steps = 100
+eval_every = 100  # Adam steps between two evaluations
+loss = "nll"  # nll: negative log-likelihood with a trained error model; mse: mean squared error
+weight_decay = 0.0  # decay of the weight matrices in the Adam phase (AdamW); 0 is plain Adam
+# seed = 1  # of the initial weights and the batches; without it the seed of the data

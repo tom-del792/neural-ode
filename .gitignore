@@ -18,3 +18,9 @@ docs/content/hybrid/walkthrough-warmup_files/
 
 # local skills of Claude Code, not part of the repository
 /.claude/skills/
+
+# local helpers (e.g. serving the documentation), not part of the repository
+/local/
+
+# personal documentation for the thesis, not part of the repository
+/thesis-docs/

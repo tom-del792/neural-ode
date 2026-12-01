@@ -11,9 +11,10 @@ on:
       - "sbml2jax/docs/**"
       - "sbml2jax/examples/**"
       - "sbml2jax/notebooks/**"
-      - "hybrid/src/**"
-      - "hybrid/configs/**"
-      - "hybrid/notebooks/**"
+      - "hybridode/src/**"
+      - "mlcore/src/**"
+      - "hybridode/configs/**"
+      - "hybridode/notebooks/**"
       - ".github/workflows/docs.yml"
   pull_request:
     branches: [main]
@@ -23,9 +24,10 @@ on:
       - "sbml2jax/docs/**"
       - "sbml2jax/examples/**"
       - "sbml2jax/notebooks/**"
-      - "hybrid/src/**"
-      - "hybrid/configs/**"
-      - "hybrid/notebooks/**"
+      - "hybridode/src/**"
+      - "mlcore/src/**"
+      - "hybridode/configs/**"
+      - "hybridode/notebooks/**"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
