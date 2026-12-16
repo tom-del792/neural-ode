@@ -26,6 +26,15 @@ from sbml2jax.pinned import PinnedModel, fetch
 DISTRIBUTIONS = ("uniform", "loguniform", "choice")
 ACTIVATIONS = ("tanh", "relu", "gelu", "softplus")
 LOSSES = ("nll", "mse")
+#: output forms of the SimpleNN-Surrogate: one time point per call, the whole curve on the
+#: time grid, or the whole curve as a spline over smooth basis functions
+OUTPUT_FORMS = ("pointwise", "grid", "grid_interpol")
+#: how a network is used: the SimpleNN-Surrogate (A) predicts the curve, the
+#: NeuralODE-Surrogate (B1) is the right-hand side of an ODE on the observables,
+#: the LatentODE-Surrogate (B2) one on a latent state with an encoder and a
+#: decoder. The variant is not part of a network file, which describes the
+#: network and its training only.
+VARIANTS = ("simple_nn", "neural_ode", "latent_ode")
 
 
 class ConfigError(ValueError):
@@ -99,11 +108,35 @@ class Observable:
 
 @dataclass(frozen=True)
 class NetworkConfig:
-    """Hidden layers of the network."""
+    """Hidden layers of the network.
+
+    Attributes:
+        width: Units of a hidden layer.
+        depth: Hidden layers.
+        activation: Activation of the hidden layers.
+        basis_functions: Cubic B-splines of a curve in the output form
+            `grid_interpol`, at least 4; the other forms do not use it.
+        time_input: Whether the time is an input of the right-hand side; only
+            the variants which solve an ODE use it, as the four keys below.
+        rtol: Relative tolerance of the solver.
+        atol: Absolute tolerance of the solver.
+        max_steps: Largest number of solver steps of a curve.
+        latent_size: Components of the latent state of the LatentODE-Surrogate,
+            at least 1; the other variants do not use it. It decides what the
+            state can carry, not the size of the networks: the three networks
+            have the hidden layers of `width` and `depth` like every other
+            variant.
+    """
 
     width: int
     depth: int
     activation: str
+    basis_functions: int = 12
+    time_input: bool = True
+    rtol: float = 1e-4
+    atol: float = 1e-6
+    max_steps: int = 4096
+    latent_size: int = 8
 
 
 @dataclass(frozen=True)
@@ -120,6 +153,10 @@ class TrainingConfig:
             or `mse`, the mean squared error of the standardized values.
         weight_decay: Decay of the weight matrices in the Adam phase (AdamW);
             0 is plain Adam.
+        horizons: The fractions of the sampling times on which the training runs
+            one after the other, increasing and ending with 1; the Adam steps are
+            divided between them and L-BFGS runs on the last. Only the variants
+            which solve an ODE use it, the others train on the whole curve.
         seed: Seed of the initial weights and the batches; `None` takes the
             seed of the data.
     """
@@ -131,6 +168,7 @@ class TrainingConfig:
     eval_every: int
     loss: str = "nll"
     weight_decay: float = 0.0
+    horizons: tuple[float, ...] = (1.0,)
     seed: int | None = None
 
 
@@ -143,7 +181,8 @@ class DataConfig:
         seed: Seed of the population, the noise and the split, and of the training
             unless the network file sets its own.
         model: The SBML model.
-        times: Sampling times of every patient, in the time unit of the model.
+        times: Sampling times of every patient, in the time unit of the model; in the
+            file a list, or `{ start, stop, step }`.
         simulation_batch_size: Number of patients simulated at once.
         rtol: Relative tolerance of the simulation.
         atol: Absolute tolerance of the simulation.
@@ -208,6 +247,28 @@ class LearningConfig:
     text: str
 
 
+def check_output(output: str) -> str:
+    """The output form, checked.
+
+    Raises:
+        ConfigError: The output form does not exist.
+    """
+    if output not in OUTPUT_FORMS:
+        raise ConfigError(f"output must be one of {OUTPUT_FORMS}, not {output!r}")
+    return output
+
+
+def check_variant(variant: str) -> str:
+    """The variant, checked: how the network is used, not part of the network file.
+
+    Raises:
+        ConfigError: The variant does not exist.
+    """
+    if variant not in VARIANTS:
+        raise ConfigError(f"variant must be one of {VARIANTS}, not {variant!r}")
+    return variant
+
+
 def _distribution(table: dict[str, Any], where: str) -> Distribution:
     kind = table.get("distribution")
     if kind not in DISTRIBUTIONS:
@@ -240,6 +301,17 @@ def _model(table: dict[str, Any], name: str, directory: Path) -> ModelConfig:
     return ModelConfig(name=name, url=table["url"], ref=table["ref"], sha256=table["sha256"])
 
 
+def _times(value: list[float] | dict[str, float]) -> tuple[float, ...]:
+    """The sampling times: a list, or `{ start, stop, step }` with both ends included."""
+    if not isinstance(value, dict):
+        return tuple(float(time) for time in value)
+    start, stop, step = (float(value[key]) for key in ("start", "stop", "step"))
+    n_steps = (stop - start) / step if step > 0 else 0.0
+    if n_steps < 1 or abs(n_steps - round(n_steps)) > 1e-9:
+        raise ConfigError("[simulation] times needs a positive `step` which divides `stop - start`")
+    return tuple(start + k * step for k in range(round(n_steps) + 1))
+
+
 def _fraction(value: float, where: str) -> float:
     if not 0.0 <= value < 1.0:
         raise ConfigError(f"{where} must be in [0, 1), not {value}")
@@ -260,7 +332,7 @@ def read_data_config(path: Path) -> DataConfig:
     raw = tomllib.loads(text)
     try:
         simulation, population = raw["simulation"], raw["population"]
-        times = tuple(float(time) for time in simulation["times"])
+        times = _times(simulation["times"])
         if len(times) < 2 or any(b <= a for a, b in itertools.pairwise(times)):
             raise ConfigError("[simulation] times must be at least two increasing values")
         observables = {
@@ -320,16 +392,35 @@ def read_learning_config(path: Path) -> LearningConfig:
         network, training = raw["network"], raw["training"]
         if network["activation"] not in ACTIVATIONS:
             raise ConfigError(f"[network] activation must be one of {ACTIVATIONS}")
+        if int(network.get("basis_functions", 12)) < 4:
+            raise ConfigError("[network] basis_functions must be at least 4 (cubic splines)")
         if training.get("loss", "nll") not in LOSSES:
             raise ConfigError(f"[training] loss must be one of {LOSSES}")
         if float(training.get("weight_decay", 0.0)) < 0:
             raise ConfigError("[training] weight_decay must not be negative")
+        if float(network.get("rtol", 1e-4)) <= 0 or float(network.get("atol", 1e-6)) <= 0:
+            raise ConfigError("[network] rtol and atol must be positive")
+        if int(network.get("max_steps", 4096)) < 1:
+            raise ConfigError("[network] max_steps must be at least 1")
+        if int(network.get("latent_size", 8)) < 1:
+            raise ConfigError("[network] latent_size must be at least 1")
+        horizons = tuple(float(value) for value in training.get("horizons", (1.0,)))
+        if not horizons or horizons[-1] != 1.0 or any(value <= 0 for value in horizons):
+            raise ConfigError("[training] horizons must end with 1 and be positive")
+        if any(b <= a for a, b in itertools.pairwise(horizons)):
+            raise ConfigError("[training] horizons must increase")
         return LearningConfig(
             name=str(raw["name"]),
             network=NetworkConfig(
                 width=int(network["width"]),
                 depth=int(network["depth"]),
                 activation=str(network["activation"]),
+                basis_functions=int(network.get("basis_functions", 12)),
+                time_input=bool(network.get("time_input", True)),
+                rtol=float(network.get("rtol", 1e-4)),
+                atol=float(network.get("atol", 1e-6)),
+                max_steps=int(network.get("max_steps", 4096)),
+                latent_size=int(network.get("latent_size", 8)),
             ),
             training=TrainingConfig(
                 batch_size=int(training["batch_size"]),
@@ -339,6 +430,7 @@ def read_learning_config(path: Path) -> LearningConfig:
                 eval_every=int(training["eval_every"]),
                 loss=str(training.get("loss", "nll")),
                 weight_decay=float(training.get("weight_decay", 0.0)),
+                horizons=horizons,
                 seed=int(training["seed"]) if "seed" in training else None,
             ),
             text=text,

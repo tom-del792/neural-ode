@@ -5,9 +5,11 @@ import json
 import logging
 from pathlib import Path
 
-from hybridode import warmup
-from hybridode.config import read_data_config, read_learning_config
+from hybridode.config import OUTPUT_FORMS, VARIANTS, read_data_config, read_learning_config
+from hybridode.data.io import dataset
+from hybridode.evaluation.evaluate import evaluate
 from hybridode.runs import RUNS_ENV, runs_dir
+from hybridode.training.train import train
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -19,27 +21,44 @@ def main(argv: list[str] | None = None) -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     generate = commands.add_parser("generate", help="simulate the panel of the data and save it")
     generate.add_argument("data", type=Path, help="TOML file of the data (configs/data/)")
-    train = commands.add_parser("train", help="train a network on the data and evaluate it")
-    train.add_argument("data", type=Path, help="TOML file of the data (configs/data/)")
-    train.add_argument(
+    train_parser = commands.add_parser("train", help="train a network on the data and evaluate it")
+    train_parser.add_argument("data", type=Path, help="TOML file of the data (configs/data/)")
+    train_parser.add_argument(
         "network", type=Path, help="TOML file of the network and its training (configs/networks/)"
     )
-    train.add_argument(
+    train_parser.add_argument(
+        "--variant",
+        choices=VARIANTS,
+        default="simple_nn",
+        help="how the network is used: simple_nn predicts the curve;"
+        " neural_ode is the right-hand side of an ODE on the observables;"
+        " latent_ode one on a latent state, with an encoder and a decoder",
+    )
+    train_parser.add_argument(
+        "--output",
+        choices=OUTPUT_FORMS,
+        default="pointwise",
+        help="the output form of simple_nn: pointwise, one time point per call; grid, the whole curve"
+        " on the time grid of the data; grid_interpol, the whole curve as a spline",
+    )
+    train_parser.add_argument(
         "--regenerate", action="store_true", help="simulate the panel again even if its file exists"
     )
-    evaluate = commands.add_parser("evaluate", help="write the metrics and figures of a run again")
-    evaluate.add_argument("run", type=Path, help="directory of the run")
+    evaluate_parser = commands.add_parser("evaluate", help="write the metrics and figures of a run again")
+    evaluate_parser.add_argument("run", type=Path, help="directory of the run")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if args.command == "generate":
-        warmup.dataset(read_data_config(args.data), regenerate=True)
+        dataset(read_data_config(args.data), regenerate=True)
     elif args.command == "train":
         data, learning = read_data_config(args.data), read_learning_config(args.network)
-        directory = warmup.train(data, learning, regenerate=args.regenerate)
+        directory = train(
+            data, learning, regenerate=args.regenerate, variant=args.variant, output=args.output
+        )
         print((directory / "metrics.json").read_text())
     else:
-        print(json.dumps(warmup.evaluate(args.run), indent=2))
+        print(json.dumps(evaluate(args.run), indent=2))
 
 
 if __name__ == "__main__":

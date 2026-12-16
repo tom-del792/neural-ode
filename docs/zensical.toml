@@ -42,10 +42,33 @@ nav = [
     { "Conversion issues" = "sbml2jax/conversion-issues.md" },
     { "Adopted from sbmlode" = "sbml2jax/sbmlode.md" },
   ] },
-  { "Hybrid models" = [
-    "hybrid/index.md",
-    { "Warm-up" = "hybrid/warmup.md" },
-    { "Walk-through of the warm-up" = "hybrid/walkthrough-warmup.md" },
+  { "Models" = [
+    "models/index.md",
+    { "Mechanistic model" = [
+      { "Description" = "models/mechanistic-model.md" },
+      { "Walk-through" = "models/walkthrough-mechanistic-ode.md" },
+    ] },
+    { "A, SimpleNN-Surrogate" = [
+      { "Description" = "models/simple-nn-surrogate.md" },
+      { "Walk-through" = "models/walkthrough-simple-nn-surrogate.md" },
+    ] },
+    { "B1, NeuralODE-Surrogate" = [
+      { "Description" = "models/neural-ode-surrogate.md" },
+      { "Walk-through" = "models/walkthrough-neural-ode-surrogate.md" },
+    ] },
+    { "B2, LatentODE-Surrogate" = [
+      { "Description" = "models/latent-ode-surrogate.md" },
+      { "Walk-through" = "models/walkthrough-latent-ode-surrogate.md" },
+    ] },
+    { "C, Pharmacodynamics" = [
+      { "Description" = "models/pharmacodynamics.md" },
+    ] },
+    { "D, Parts of the ODE system" = [
+      { "Description" = "models/ode-terms.md" },
+    ] },
+    { "E, Coupled networks" = [
+      { "Description" = "models/coupled-networks.md" },
+    ] },
   ] },
   { "API reference" = [
     "api/index.md",
@@ -60,7 +83,6 @@ nav = [
     { "sbml2jax.cli" = "api/cli.md" },
     { "sbml2jax.testsuite" = "api/testsuite.md" },
     { "hybridode" = "api/hybridode.md" },
-    { "mlcore" = "api/mlcore.md" },
   ] },
   { "References" = "references.md" },
   { "Contributing" = "development.md" },
@@ -116,7 +138,7 @@ link = "https://github.com/matthiaskoenig/neural-ode"
 default_handler = "python"
 
 [project.plugins.mkdocstrings.handlers.python]
-paths = ["../sbml2jax/src", "../hybridode/src", "../mlcore/src"]
+paths = ["../sbml2jax/src", "../hybridode/src"]
 
 [project.plugins.mkdocstrings.handlers.python.options]
 docstring_style = "google"
