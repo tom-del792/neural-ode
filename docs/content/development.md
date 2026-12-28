@@ -4,7 +4,7 @@ The repository is [matthiaskoenig/neural-ode](https://github.com/matthiaskoenig/
 
 ## Layout
 
-The repository is a monorepo. Every top-level directory is a module: a self-contained Python package with its own `pyproject.toml`, `uv.lock`, `tests/`, `CLAUDE.md` and a CI workflow `.github/workflows/<module>.yml`, which runs with `working-directory: <module>` and only on changes under it. Run the commands of a module from its directory. New modules (hybrid models, PEtab SciML export) go into new top-level directories and depend on `sbml2jax` as a package, not by importing its files.
+The repository is a monorepo. Every top-level directory is a module: a self-contained Python package with its own `pyproject.toml`, `uv.lock`, `tests/`, `CLAUDE.md` and a CI workflow `.github/workflows/<module>.yml`, which runs with `working-directory: <module>` and only on changes under it. Run the commands of a module from its directory. The hybrid variants F to I are part of `hybridode/`. Only a work package of its own outside of it, such as the PEtab SciML export if it becomes a package, goes into a new top-level directory; it depends on the other modules as packages, not by importing their files.
 
 ```text
 .
@@ -12,6 +12,8 @@ The repository is a monorepo. Every top-level directory is a module: a self-cont
 ├── hybridode/              # work package 2, see hybridode/CLAUDE.md
 ├── docs/                # this documentation, see below
 │   ├── content/         # the pages
+│   ├── results/         # published results, included by the pages
+│   ├── tests/           # tests of the build scripts
 │   ├── zensical.toml    # configuration of the site
 │   └── pyproject.toml   # the tools which build the site (not a package)
 └── .pre-commit-config.yaml
@@ -61,14 +63,31 @@ The tests lie in the folders of the package they test. All of them but the apixa
 
 ## Documentation
 
-The documentation lives in `docs/`: the pages in `docs/content/`, the configuration `docs/zensical.toml` and the tools in `docs/pyproject.toml` with their `uv.lock`. It is built with [zensical](https://zensical.org); the API reference is rendered from the docstrings by [mkdocstrings](https://mkdocstrings.github.io/python/), which reads the sources statically. From `docs/`:
+The documentation lives in `docs/`: the pages in `docs/content/`, the configuration `docs/zensical.toml` and the tools in `docs/pyproject.toml` with their `uv.lock`. It is built with [zensical](https://zensical.org); the API reference is rendered from the docstrings by [mkdocstrings](https://mkdocstrings.github.io/python/), which reads the sources statically. A module appears there by a line `::: <module>` on a page of `docs/content/api/`; `docs/tests/test_api_reference.py` fails for a module without one and for a line without its module. From `docs/`:
 
 ```bash
 uv sync                              # zensical and mkdocstrings
 uv run zensical serve                # live preview on http://localhost:8000
 sh walkthroughs.sh                   # the walk-through pages, from the notebooks of the modules
+uv run python chapters.py            # the pages of the methodology chapters
+uv run python -m unittest discover tests   # tests of the build scripts and of the API reference
 uv run zensical build --strict       # the site in docs/site/, a broken link fails
 ```
+
+The methodology chapters of the thesis are not part of the repository yet. `chapters.py` writes a placeholder for each of them to `docs/content/methodology/`, which is generated and not committed, so the navigation and the links work. A link to a chapter names the page only, never a heading, because a placeholder has none.
+
+## Published results
+
+The build of the documentation trains nothing. The numbers on the pages of the [models](models/index.md#results) are taken over from finished reports of `hybridode/.reports/`, each named explicitly:
+
+```bash
+uv run python publish_results.py ../hybridode/.reports/<time>--<variant>--<system>
+uv run python publish_results.py ../hybridode/.reports/<time>--comparison--<system>
+```
+
+This writes `docs/results/<system>--<regime>--<variant or comparison>.md`, with the commit, the hash of the dataset, the data regime, the seeds and the spent tuning budget, and the key figures below `docs/content/images/results/`. It then writes the six files anew which the pages include, `docs/results/comparisons.md` and `docs/results/<variant>.md`: they have a tab for every system and data regime with a published result, and a short note where there is none. All of them are committed. To take a result back, delete its file and its figures and run the script without a report.
+
+A report whose status is `demonstration` or `less_tuned` is refused, and so is a comparison which contains one. `--allow-demonstration` writes it as a technical example with a warning, to a file `demonstration--...` of its own, which no page takes up. A figure above 2000 KB, the limit of the pre-commit hook, is refused as well; `--figures` chooses which ones are taken.
 
 ## Walk-throughs
 
@@ -86,7 +105,7 @@ SBML2JAX_WALKTHROUGHS=1 uv run pytest tests/test_walkthrough.py     # in sbml2ja
 | `sbml2jax/notebooks/walkthrough.ipynb` | [Walk-through](sbml2jax/walkthrough.md) |
 | `hybridode/notebooks/walkthrough_a_mechanistic.ipynb` | [Walk-through of the mechanistic model](models/walkthrough-a-mechanistic.md) |
 | `hybridode/notebooks/walkthrough_b_simple_nn.ipynb` | [Walk-through of the SimpleNN-Proxy](models/walkthrough-b-simple-nn.md) |
-| `hybridode/notebooks/walkthrough_c_spline.ipynb` | [Walk-through of the Spline-Proxy](models/walkthrough-c-spline.md) |
+| `hybridode/notebooks/walkthrough_c_spline.ipynb` | [Walk-through of the spline variant](models/walkthrough-c-spline.md) |
 | `hybridode/notebooks/walkthrough_d_neural_ode.ipynb` | [Walk-through of the NeuralODE-Proxy](models/walkthrough-d-neural-ode.md) |
 | `hybridode/notebooks/walkthrough_e_latent_ode.ipynb` | [Walk-through of the LatentODE-Proxy](models/walkthrough-e-latent-ode.md) |
 | `hybridode/notebooks/walkthrough_model_comparison.ipynb` | [Walk-through of the model comparison](models/walkthrough-model-comparison.md) |
@@ -101,6 +120,7 @@ Some pages show files of the repository, included with `--8<--` (pymdownx.snippe
 | [Conversion issues](sbml2jax/conversion-issues.md) | `sbml2jax/docs/conversion-issues.md` | edited by hand |
 | [Home](index.md#a-first-simulation) | `sbml2jax/examples/first_simulation.py`, figure `docs/content/images/first-simulation.png` | `uv run python examples/first_simulation.py ../docs/content/images/first-simulation.png` in `sbml2jax/` |
 | [Generated module](sbml2jax/generated-module.md) | `docs/content/examples/absorption.py` | `uv run sbml2jax ../docs/content/examples/absorption.xml -o ../docs/content/examples/absorption.py` in `sbml2jax/` |
+| [Results](models/index.md#results) and the pages of the variants A to E | `docs/results/*.md` | `uv run python publish_results.py <report>` in `docs/` |
 | [Pinned models](sbml2jax/models.md) | `sbml2jax/examples/models/models.toml`, `sbml2jax/examples/verify_model.py` | edited by hand |
 
-The workflow `.github/workflows/docs.yml` regenerates `docs/content/examples/absorption.py` and fails if it differs from the committed file, writes the walk-through pages, builds the site with `--strict` on every pull request, and publishes it to GitHub Pages on every push to `main`. The site is https://matthiaskoenig.github.io/neural-ode/; GitHub Pages is enabled in the settings of the repository (Pages, source "GitHub Actions").
+The workflow `.github/workflows/docs.yml` regenerates `docs/content/examples/absorption.py` and fails if it differs from the committed file, writes the walk-through pages and those of the chapters, tests the build scripts, builds the site with `--strict` on every pull request, and publishes it to GitHub Pages on every push to `main`. The site is https://matthiaskoenig.github.io/neural-ode/; GitHub Pages is enabled in the settings of the repository (Pages, source "GitHub Actions").

@@ -16,3 +16,28 @@
   white-space: nowrap;
   word-break: normal;
 }
+
+/* the implementation boxes of the methodology chapters; the colors of the theme follow the scheme */
+.md-typeset .implementation {
+  margin: 1.5em 0;
+  padding: 0.6rem 0.8rem;
+  background-color: var(--md-code-bg-color);
+  border-left: 0.2rem solid var(--md-typeset-a-color);
+  border-radius: 0.1rem;
+  font-size: 0.68rem;
+}
+.md-typeset .implementation .implementation-title {
+  margin: 0 0 0.4rem;
+  color: var(--md-typeset-a-color);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.md-typeset .implementation ul {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.md-typeset .implementation code {
+  background-color: var(--md-default-fg-color--lightest);
+  overflow-wrap: anywhere;
+}

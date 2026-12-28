@@ -1,61 +1,91 @@
-# C, spline: a whole curve at once
+# C, SimpleNN-Proxy, Spline
 
-Variant C, the Spline-Proxy, is the [SimpleNN-Proxy of variant B](b-simple-nn.md) with another last layer: instead of the observables at one time, the network gives the coefficients of a spline per observable, so one evaluation is the whole curve. It is a proxy without mechanism, like B. What is the same for both (the [task](b-simple-nn.md#the-task), [data and network as two files](b-simple-nn.md#data-and-network-are-two-files), the [generated files](b-simple-nn.md#generated-files-are-not-in-the-repository) and [how it works](b-simple-nn.md#how-it-works)) is on the page of B.
+Variant C is the SimpleNN-Proxy of [B](b-simple-nn.md) with another last layer: instead of the observables at one time, the network gives the coefficients of a spline per observable, so one evaluation is the whole curve. It is a proxy without mechanism, like B.
 
-## The spline output
+| variant id | `c_spline` |
+| --- | --- |
+| input | $u_0$, $p$ |
+| network | one multilayer perceptron in place of the whole model |
+| output | $n_c$ spline coefficients per observable, $n_c \times K$ values |
+| ODE solver in the loss | no |
 
-| | inputs of the network | outputs of the network |
+## The model
+
+$$
+\hat{\tilde y}_k(t) = \sum_{b=1}^{n_c} c_{bk}\, \beta_b(t), \qquad c = \mathrm{NN}_\theta(\tilde u_0, \tilde p) \in \mathbb{R}^{n_c \times K}
+$$
+
+The $\beta_b$ are fixed cubic B-splines, which are not negative and sum to one. The time enters only through them, never through the network. A training sample is a whole trajectory: the values of the basis at the sampling times are computed once as a matrix $B$, and the curve is the product $B\,c$.
+
+## Design decisions
+
+### The knots are dense early
+
+The knots are equally spaced in $t_\text{log} = \log(1 + (t - t_0) / \Delta t)$ with the smallest sampling interval $\Delta t$, the same time axis as in B. That puts the resolution where the curves bend most.
+
+### The number of basis functions
+
+$n_c$ is `basis_functions` of `[network]` (12 by default): too few round off steep parts, too many let the curve wiggle on noisy data. It is a choice of structure and is tuned as such.
+
+### Smooth by construction
+
+The curve has two continuous derivatives and exists at any time from the first to the last sampling time. The outputs are scaled with one mean and standard deviation per observable over all times, as in B.
+
+## On the three systems
+
+| system | inputs | curves |
 | --- | --- | --- |
-| C, `c_spline` | $u_0$, $p$ | $M$ spline coefficients per observable, $M \times K$ values |
+| Lotka-Volterra | the initial values of `y1` and `y2` | `y1`, `y2`; the knots are dense early, but the oscillation goes on to the end, so $n_c$ has to resolve the last cycles too |
+| Absorption | the dose, the initial value of `Agut` | `Agut`, `C`, `Aelim`, `E`; the early knots resolve the absorption |
+| Apixaban | dose, body weight, renal function, cirrhosis | the 51 states and five coagulation markers over 24 hours |
 
-C predicts a whole curve in one call as a sum of fixed cubic B-splines, $\hat y_k(t) = \sum_{m=1}^{M} c_{mk} B_m(t)$, with the coefficients $c_{mk}$ from the network. The curve is smooth by construction and exists at any time from the first to the last sampling time. The knots are equally spaced in $\log(1 + t / \Delta t)$ with the smallest sampling interval $\Delta t$, dense early. $M$ is `basis_functions` of `[network]` (12 by default): too few round off steep parts, too many let the curve wiggle.
-
-The outputs are scaled with one mean and standard deviation per observable over all times, as in B.
+With `vary_parameters = true` the rates of the two small systems are inputs as well. Where only a part of the system is observed, the network gives coefficients for the observables only, as in B.
 
 ## Running it
 
-Environment, data and network files as in [B](b-simple-nn.md#running-it); only the variant differs:
-
 ```bash
 cd hybridode
-uv run hybridode train configs/apixaban.toml configs/network.toml --variant c_spline
+uv run hybridode train configs/absorption.toml configs/network.toml --variant c_spline
 ```
 
-The run directory is `<data>/<network>/c_spline/<time>-<commit>`.
+What the commands do, the files of a run and the reports are the same for every variant, see [Running a variant](index.md#running-a-variant). Of the configuration, the following keys matter for this variant and are not read by all of them:
 
-## Walk-through
-
-[Walk-through of the Spline-Proxy](walkthrough-c-spline.md) is the notebook `hybridode/notebooks/walkthrough_c_spline.ipynb`.
-
-## Result for apixaban
-
-The data, the split and the network file are those of [B](b-simple-nn.md#result-for-apixaban). Errors of the spline network against the mechanistic model without noise, on the validation patients, R² / RMSE relative to the standard deviation:
-
-| observable | R² / RMSE relative to the standard deviation |
-| --- | --- |
-| `Cve_api` | 1.000 / 0.021 |
-| `Cve_m1` | 1.000 / 0.016 |
-| `Cve_m7` | 1.000 / 0.014 |
-| `Aurine_api` | 1.000 / 0.012 |
-| `Aurine_m1` | 1.000 / 0.014 |
-| `Aurine_m7` | 1.000 / 0.013 |
-| `Afeces_api` | 1.000 / 0.007 |
-| `Afeces_m1` | 1.000 / 0.015 |
-| `Afeces_m2` | 1.000 / 0.014 |
-| `Afeces_m7` | 1.000 / 0.014 |
-| `antiXa_activity` | 1.000 / 0.021 |
-| `PT` | 0.999 / 0.024 |
-| `aPTT` | 0.999 / 0.022 |
-| `INR` | 0.999 / 0.033 |
-| `mPT` | 1.000 / 0.019 |
-
-| | B | C |
+| key | file | |
 | --- | --- | --- |
-| parameters of the network | 9743 | 20340 |
-| training time on a CPU | 401 s | 58 s |
+| `network.output_scale` | network file | factor on the last layer at initialization; without it the variant keeps its own start |
+| `network.basis_functions` | network file | $n_c$, the number of cubic B-splines per curve |
 
-C reaches the accuracy of B with twice the parameters and a seventh of the training time, because on a fixed time window the shape of a curve is a few spline coefficients and the network does not have to be run for every time. It cannot predict a time outside the first and the last sampling time.
+
+The [walk-through](walkthrough-c-spline.md) follows one run through the six steps of the process, each with its code. It is the notebook `hybridode/notebooks/walkthrough_c_spline.ipynb`.
+
+## Results
+
+The numbers come from finished runs of the full protocol and are measured on the test patients, see [Results](index.md#results). There is a tab for every system and data regime with a published result.
+
+--8<-- "docs/results/c_spline.md"
+
+## What this variant cannot do
+
+It cannot predict a time outside the first and the last sampling time, where its basis is not defined; clinical groups with a longer time course do not fit into it. Like B it keeps no mass balance and no positivity, does not tell an initial value from a rate, and has no place for a schedule of several doses.
+
+## Methodology
+
+The full derivation is in [Model setup](../methodology/02-model_setup.md), the data and what a partial observation changes in [Model data](../methodology/03-model_data.md), and the loss and the training in [Model tuning](../methodology/04-model-tuning.md).
 
 ## References
 
-As for [B](b-simple-nn.md#references).
+The data this variant learns come from the mechanistic model:
+
+> Myshkina M, *et al.*
+> **Apixaban PBPK/PD model.**
+> 2026.
+> [doi:10.5281/zenodo.18877904](https://doi.org/10.5281/zenodo.18877904)
+
+The networks and the optimizer:
+
+> Kidger P, Garcia C.
+> **Equinox: neural networks in JAX via callable PyTrees and filtered transformations.**
+> *Differentiable Programming workshop at Neural Information Processing Systems.* 2021.
+> [arXiv:2111.00254](https://arxiv.org/abs/2111.00254)
+
+All publications of the project are collected in [References](../references.md).
