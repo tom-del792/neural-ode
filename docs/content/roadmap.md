@@ -35,11 +35,12 @@ One new module, `hybridode/`, which puts the networks into the model; its source
 - [x] Variant E, LatentODE-Proxy: an autonomous ODE on a latent state, its start from an encoder (one trained vector where every trajectory starts alike), and a decoder, see [E](models/e-latent-ode.md)
 - [ ] Comparison of A to E on the same synthetic data
 - [ ] Prerequisite of the hybrid variants: a test that every hybrid model equals the mechanistic model at initialization
-- [ ] Variant F, algebraic equation proxy: a network of the plasma concentration corrects the Emax and linear laws of PT, INR, aPTT, mPT and anti-Xa by a factor
-- [ ] Variant G, differential equation proxy (UDE), covariates: a network maps renal function, cirrhosis and body weight to scaling factors of the renal and hepatic clearance, evaluated once before the simulation
-- [ ] Variant G, differential equation proxy (UDE), absorption: a network for the dissolution rate of the tablet in the right-hand side of the ODE system, evaluated in every solver step
-- [ ] Variant H, differential equation proxy (PINN): the term of G learned without a solver, with a state surrogate and the ODE as a penalty on collocation points
-- [ ] Variant I, coupled networks: several of these networks in one model, each validated alone first, then trained together through the solver
+- [ ] Variant F, algebraic equation proxy: a network of the concentration corrects an algebraic effect law by a factor, on absorption the Emax law of the effect, on apixaban the laws of PT, INR, aPTT, mPT and anti-Xa, see [F](models/f-algebraic.md)
+- [ ] Variant G, differential equation proxy (UDE), on the small systems: a network for the interaction terms of Lotka-Volterra and for the absorption flux of the absorption model, see [G](models/g-ude.md)
+- [ ] Variant G, differential equation proxy (UDE), apixaban, clearance: a network maps renal function, cirrhosis and body weight to scaling factors of the renal and hepatic clearance, evaluated once before the simulation
+- [ ] Variant G, differential equation proxy (UDE), apixaban, absorption: a network for the dissolution rate of the tablet in the right-hand side of the ODE system, evaluated in every solver step
+- [ ] Variant H, differential equation proxy (PINN): the term of G learned without a solver, with a state surrogate and the ODE as a penalty on collocation points; compared with G on the absorption model first, see [H](models/h-pinn.md)
+- [ ] Variant I, coupled networks: several of these networks in one model, each validated alone first, then trained together through the solver, see [I](models/i-coupled.md)
 
 ## Work package 3: evaluation
 

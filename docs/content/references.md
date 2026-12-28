@@ -32,6 +32,13 @@ The publications behind the models, standards and tools of the project. Cite the
 > *arXiv.* 2020;2001.04385.
 > [arXiv:2001.04385](https://arxiv.org/abs/2001.04385)
 
+**Hybrid neural ODEs in computational biology.** Parameters of the mechanism estimated together with a network, with an analysis of their identifiability; the source of the Lotka-Volterra example of the variants G to I.
+
+> Giampiccolo S, Reali F, Fochesato A, Iacca G, Marchetti L.
+> **Robust parameter estimation and identifiability analysis with hybrid neural ordinary differential equations in computational biology.**
+> *npj Systems Biology and Applications.* 2024;10:139.
+> [doi:10.1038/s41540-024-00460-3](https://doi.org/10.1038/s41540-024-00460-3)
+
 **Physics-informed neural networks.** The ODE as a soft constraint on a state surrogate, without a solver in the training loop; the form of variant H.
 
 > Raissi M, Perdikaris P, Karniadakis GE.
