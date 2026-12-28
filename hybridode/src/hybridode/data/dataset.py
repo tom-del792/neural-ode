@@ -1,5 +1,6 @@
 """The synthetic data: many patients with one time course each, split by patient into the three parts."""
 
+import os
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -18,6 +19,13 @@ STREAM_POPULATION, STREAM_NOISE, STREAM_SPLIT, STREAM_TRAINING, STREAM_REFERENCE
 
 #: patients of the reference sample which gives the spread of the population
 N_REFERENCE = 5000
+#: environment variable with another number of them, for a quick run
+REFERENCE_ENV = "HYBRIDODE_N_REFERENCE"
+
+
+def n_reference() -> int:
+    """Patients of the reference sample: `HYBRIDODE_N_REFERENCE` or `N_REFERENCE`."""
+    return int(os.environ.get(REFERENCE_ENV, N_REFERENCE))
 
 
 def rng(config: DataConfig, stream: int) -> np.random.Generator:
@@ -151,10 +159,10 @@ def population_scale(config: DataConfig) -> np.ndarray:
 
     It is the spread of the curves over the patients of the population and the sampling times, the denominator
     of the normalized error and of R2, so that a number does not depend on which patients happen to be in a
-    part of the split. It comes from a reference sample of `N_REFERENCE` patients drawn from the same
+    part of the split. It comes from a reference sample of `n_reference()` patients drawn from the same
     population with a random stream of its own, which is no patient of the synthetic data, so it is the
     population value up to a small sampling error; the true population is only known for simulated data.
     """
-    x = sample_population(replace(config, n_subjects=N_REFERENCE), rng(config, STREAM_REFERENCE))
+    x = sample_population(replace(config, n_subjects=n_reference()), rng(config, STREAM_REFERENCE))
     y = simulate_data(mechanistic_model(config), config, x)[..., _columns(config, config.measured_names)]
     return y.reshape(-1, y.shape[-1]).std(axis=0)

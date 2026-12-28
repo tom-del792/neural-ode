@@ -37,8 +37,6 @@ from hybridode.tuning.study import run_study
 from hybridode.tuning.study_plots import plot_study
 from hybridode.tuning.train import train
 
-#: the real search of a browser, which `conftest.py` replaces for every test
-FIND_BROWSER = pdf.find_browser
 TUNING = (
     'name = "tiny"\ngoal = "a test"\n[budget]\ntrials = 2\ntime_limit = 600\n'
     '[space."training.learning_rate"]\nrole = "nuisance"\nkind = "log"\nlow = 1e-3\nhigh = 3e-2\n'
@@ -145,7 +143,7 @@ def test_report_without_a_study(
     name = f"20260101-120000--b_simple_nn--{small_config.name}"
     assert report == tmp_path / "reports" / name / "report.md"
     files = {path.name for path in report.parent.iterdir()}
-    assert {"report.json", "report.md"} <= files and "report.pdf" not in files  # no browser
+    assert {"report.json", "report.md"} <= files and "report.pdf" not in files  # NO_PDF_ENV
     for label in ("splits", "goodness-of-fit", "bland-altman", "curve-parity", "seed-spread", "scans"):
         assert f"{label}.png" in files, label
     text = report.read_text()
@@ -518,7 +516,11 @@ def test_the_page_of_a_report_holds_its_figures_and_no_path(tmp_path: Path) -> N
     assert "text b <a" in page and 'href="https://example.org"' in page
 
 
-def test_a_report_without_a_browser_has_no_pdf(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_a_report_without_a_browser_has_no_pdf(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(pdf.NO_PDF_ENV)
+    monkeypatch.setattr(pdf, "find_browser", lambda: None)
     report = _small_report(tmp_path / "report")
     assert pdf.write_pdf(report) is None
     assert "no Chrome, Chromium or Edge" in caplog.text
@@ -526,10 +528,12 @@ def test_a_report_without_a_browser_has_no_pdf(tmp_path: Path, caplog: pytest.Lo
 
 
 def test_a_browser_prints_the_pdf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    if FIND_BROWSER() is None:
+    if pdf.find_browser() is None:
         pytest.skip("no browser on this machine")
-    monkeypatch.setattr(pdf, "find_browser", FIND_BROWSER)
-    path = pdf.write_pdf(_small_report(tmp_path / "report"))
+    report = _small_report(tmp_path / "report")
+    assert pdf.write_pdf(report) is None  # `conftest.py` sets the variable which leaves it out
+    monkeypatch.delenv(pdf.NO_PDF_ENV)
+    path = pdf.write_pdf(report)
     if path is None:
         pytest.skip("the browser of this machine cannot print, such as one in a container")
     assert path == tmp_path / "report" / "report.pdf" and path.read_bytes().startswith(b"%PDF")

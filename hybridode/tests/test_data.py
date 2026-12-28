@@ -7,7 +7,6 @@ import numpy as np
 import pytest
 from sbml2jax.model import JaxModel, Segment, SolverSettings
 
-from hybridode.data import io
 from hybridode.data.config import (
     ConfigError,
     DataConfig,
@@ -16,9 +15,12 @@ from hybridode.data.config import (
     with_vary_parameters,
 )
 from hybridode.data.dataset import (
+    N_REFERENCE,
+    REFERENCE_ENV,
     SPLITS,
     SyntheticData,
     generate_data,
+    n_reference,
     population_scale,
     split_subjects,
 )
@@ -255,7 +257,16 @@ def test_save_and_load(tmp_path: Path, small_synthetic: SyntheticData) -> None:
         np.testing.assert_array_equal(getattr(loaded, name), getattr(small_synthetic, name))
 
 
-def test_population_scale(small_config: DataConfig, small_synthetic: SyntheticData, runs: Path) -> None:
+def test_the_size_of_the_reference_sample_is_read_when_it_is_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(REFERENCE_ENV, "7")
+    assert n_reference() == 7
+    monkeypatch.delenv(REFERENCE_ENV)
+    assert n_reference() == N_REFERENCE == 5000
+
+
+def test_population_scale(
+    small_config: DataConfig, small_synthetic: SyntheticData, runs: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     """The spread of the population comes from a reference sample, not from the synthetic patients."""
     scale = population_scale(small_config)
     assert scale.shape == (4,) and np.all(scale > 0)
@@ -266,10 +277,11 @@ def test_population_scale(small_config: DataConfig, small_synthetic: SyntheticDa
     # a reference sample is simulated once and kept next to the dataset
     assert not list(runs.glob("**/population_scale.json"))
     np.testing.assert_array_equal(reference_scale(small_config), scale)
+    assert REFERENCE_ENV in caplog.text  # another size than the default is said
     (path,) = runs.glob("**/population_scale.json")
-    assert f'"n_reference": {io.N_REFERENCE}' in path.read_text()
+    assert f'"n_reference": {n_reference()}' in path.read_text()
     path.write_text(path.read_text().replace('"scale": [', '"scale": [100.0, '))
     # a stored value of the same size is used as it is
     assert len(reference_scale(small_config)) == 5
-    path.write_text(path.read_text().replace(f'"n_reference": {io.N_REFERENCE}', '"n_reference": 7'))
+    path.write_text(path.read_text().replace(f'"n_reference": {n_reference()}', '"n_reference": 7'))
     np.testing.assert_array_equal(reference_scale(small_config), scale)

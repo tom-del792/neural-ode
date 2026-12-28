@@ -2,6 +2,7 @@
 
 The browser is an installed Chrome, Chromium or Edge, which runs without a window. A machine without one,
 such as a runner of the CI, gets a warning and no PDF: the markdown is the report, the PDF a copy of it.
+`HYBRIDODE_NO_PDF=1` leaves every PDF out.
 """
 
 import base64
@@ -18,6 +19,8 @@ from markdown_it import MarkdownIt
 
 logger = logging.getLogger(__name__)
 
+#: environment variable which leaves every PDF out if it is set
+NO_PDF_ENV = "HYBRIDODE_NO_PDF"
 #: the browsers which can print a page, by the name of their command
 COMMANDS = ("google-chrome", "chrome", "chromium", "chromium-browser", "microsoft-edge", "msedge")
 #: where Windows and macOS install them, which is not on the path
@@ -86,8 +89,11 @@ def write_pdf(report: Path) -> Path | None:
     """Prints the markdown file of a report to a PDF of the same name next to it.
 
     Returns:
-        The path of the PDF, or `None` with a warning where there is no browser or it fails.
+        The path of the PDF, or `None`: without a word if `HYBRIDODE_NO_PDF` is set, with a warning
+        where there is no browser or it fails.
     """
+    if os.environ.get(NO_PDF_ENV):
+        return None
     browser = find_browser()
     if browser is None:
         logger.warning("no PDF of %s: no Chrome, Chromium or Edge was found", report.name)

@@ -14,7 +14,13 @@ from pathlib import Path
 import numpy as np
 
 from hybridode.data.config import DataConfig
-from hybridode.data.dataset import N_REFERENCE, SyntheticData, generate_data, population_scale
+from hybridode.data.dataset import (
+    REFERENCE_ENV,
+    SyntheticData,
+    generate_data,
+    n_reference,
+    population_scale,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -69,18 +75,19 @@ def reference_scale(config: DataConfig) -> np.ndarray:
 
     The file lies next to the dataset of the data and is made again if the size of the sample changed.
     """
+    n = n_reference()
+    if REFERENCE_ENV in os.environ:
+        logger.warning("%s is set: the spread of the population comes from %d patients", REFERENCE_ENV, n)
     path = dataset_path(config).with_name("population_scale.json")
     if path.is_file():
         stored = json.loads(path.read_text())
-        if stored["n_reference"] == N_REFERENCE:
+        if stored["n_reference"] == n:
             return np.asarray(stored["scale"])
-    logger.info("simulating %d patients for the spread of the population", N_REFERENCE)
+    logger.info("simulating %d patients for the spread of the population", n)
     scale = population_scale(config)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        json.dumps(
-            {"n_reference": N_REFERENCE, "observables": list(config.measured_names), "scale": scale.tolist()}
-        )
+        json.dumps({"n_reference": n, "observables": list(config.measured_names), "scale": scale.tolist()})
         + "\n"
     )
     return scale

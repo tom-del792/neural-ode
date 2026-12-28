@@ -10,9 +10,10 @@ import pytest
 from matplotlib.figure import Figure
 
 from hybridode.data.config import DataConfig, read_data_config
-from hybridode.data.dataset import SyntheticData, generate_data
+from hybridode.data.dataset import REFERENCE_ENV, SyntheticData, generate_data
 from hybridode.data.io import RUNS_ENV
 from hybridode.data.studies import STUDIES_ENV, StudiesConfig, read_studies_config
+from hybridode.reporting.pdf import NO_PDF_ENV
 from hybridode.reporting.summary_report import REPORTS_ENV
 from hybridode.setup.blocks.plotting import save_figure
 from hybridode.setup.config import LearningConfig, read_learning_config
@@ -22,16 +23,6 @@ CONFIGS = Path(__file__).parents[1] / "configs"
 #: the six files of `configs/` are flat: the three systems, the network, the tuning and the evaluation
 DATA = NETWORKS = CONFIGS
 SYSTEMS = ("absorption", "apixaban", "lotka_volterra")
-#: the walk-throughs of the networks: B and C on absorption and apixaban, D and E on the small model, as
-#: (notebook, data); the notebooks of A, of the model comparison and of the study data are run by
-#: `test_walkthrough.py` with their own parameters
-_NOTEBOOKS = Path(__file__).parents[1] / "notebooks"
-WALKTHROUGHS = (
-    *((_NOTEBOOKS / "walkthrough_b_simple_nn.ipynb", data) for data in ("absorption", "apixaban")),
-    (_NOTEBOOKS / "walkthrough_c_spline.ipynb", "absorption"),
-    (_NOTEBOOKS / "walkthrough_d_neural_ode.ipynb", "absorption"),
-    (_NOTEBOOKS / "walkthrough_e_latent_ode.ipynb", "absorption"),
-)
 #: sampling times of the small data of the tests
 SMALL_TIMES = "[0, 5, 10, 20, 30, 45, 60, 90, 120, 180, 240]"
 ABSORPTION_SBML = Path(__file__).parents[2] / "docs" / "content" / "examples" / "absorption.xml"
@@ -75,10 +66,10 @@ def runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     directory = tmp_path / "runs"
     monkeypatch.setenv(RUNS_ENV, str(directory))
     monkeypatch.setenv(REPORTS_ENV, str(tmp_path / "reports"))
-    # no browser: a PDF of every report would take most of the time, `test_reporting.py` prints one
-    monkeypatch.setattr("hybridode.reporting.pdf.find_browser", lambda: None)
-    monkeypatch.setattr("hybridode.data.dataset.N_REFERENCE", 100)
-    monkeypatch.setattr("hybridode.data.io.N_REFERENCE", 100)
+    # variables, not patches: they also reach the kernel of a notebook, which is another process.
+    # A PDF of every report would take most of the time, `test_reporting.py` prints one
+    monkeypatch.setenv(NO_PDF_ENV, "1")
+    monkeypatch.setenv(REFERENCE_ENV, "32")
     return directory
 
 
@@ -215,14 +206,6 @@ def lotka_config(tmp_path_factory: pytest.TempPathFactory) -> DataConfig:
 @pytest.fixture(scope="session")
 def lotka_synthetic(lotka_config: DataConfig) -> SyntheticData:
     return generate_data(lotka_config)
-
-
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Puts the walk-throughs, which take minutes each, after every other test.
-
-    The fast tests then finish first and a failure in them shows early; the notebooks run last.
-    """
-    items.sort(key=lambda item: item.path.name == "test_walkthrough.py")
 
 
 # the made-up study data: two studies' worth of files, read by the tests of the loading, of the
