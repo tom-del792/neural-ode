@@ -8,7 +8,7 @@ Guidance for working with the `hybridode` package.
 
 - **Dependencies:** Imports `sbml2jax` as a path dependency (`../sbml2jax` via `[tool.uv.sources]`); never import files from `../sbml2jax` directly.
 - **Stack:** Python >= 3.11 (`.python-version` 3.13; CI tests 3.13 & 3.14), `hatchling`, `uv`, `jax`, `numpy`, `equinox`, `optax`, `diffrax`, `scipy`.
-- **Methodology docs:** Detailed mathematical definitions and protocols live in `../local/thesis-docs/` (`01-introduction.md` to `06-report.md`); published pages live in `../docs/content/models/`.
+- **Methodology docs:** The published pages live in `../docs/content/models/`.
 
 ## Commands
 
@@ -33,14 +33,14 @@ uv run hybridode evaluate <run-directory>
 - **Configuration boundaries:** The six files of `configs/` are flat. `absorption.toml`, `lotka_volterra.toml` and `apixaban.toml` own the data of one system: the data regime (`regime = "noise_free"` or `"noisy"`), the initial values `[initial]` ($u_0$) and parameters `[parameters]` ($p$) with their distributions, `vary_parameters` (whether the parameters differ between the patients as known inputs, or keep their value in the model and are fitted by A), `[split]` (60/20/20 `train`/`valid`/`test`), `[numerics]` (ODE solver tolerances), the fit (`[fit]`) and, for apixaban, the clinical studies (`[studies]`); every quantity which belongs to one system goes there and nowhere else. `network.toml` is the neutral start of every network (architecture and training only; it never names a variant and has no solver tolerances or `time_input`); `tuning.toml` has the four rounds of the tuning protocol as sections `01_numerics` to `04_capacity` (their search spaces, roles and budgets), and `evaluation.toml` is the evaluation protocol (seeds, measures, checks, thresholds of the claims), read by `evaluation/protocol.py`.
 - **JAX & numerics:** Compile simulations with `jax.jit` and batch with `jax.vmap` over subjects/doses (concrete output times). Autonomous ODE vector fields (`A, D, E, G, I`) never take explicit time $t$ as an input. `diffrax` is encapsulated in `setup/blocks/ode.py`.
 - **Scientific guardrails:** Fixed random seeds everywhere; hybrid models (**F–I**) start identically from the mechanistic baseline (zero-initialized final layer, guarded by unit tests); the `test` split is touched exclusively in `evaluation/`; metrics and figures always cover the full observable vector; reduced-budget runs are demonstrations and never enter cross-variant comparisons.
-- **Walkthrough notebooks:** Every variant notebook (`notebooks/walkthrough_<variant_id>.ipynb`) follows the six workflow headings below, places its parameter groups in its `parameters`-tagged cell: six for B to E and the model comparison (model, data, split, numerics, the budget of the tuning rounds, display; the evaluation protocol is one file and not chosen), a seventh for A, whose group on the evaluation is a comment on its tables, and must stay synchronized with `tests/test_walkthrough.py`.
+- **Walkthrough notebooks:** Every variant notebook (`notebooks/walkthrough_<variant_id>.ipynb`) follows the six workflow headings below, places its parameter groups in its `parameters`-tagged cell: six for B to E and the model comparison (model, data, split, numerics, the budget of the tuning rounds, display; the evaluation protocol is one file and not chosen), a seventh for A, whose group on the evaluation is a comment on its tables, and must stay synchronized with `tests/test_walkthrough.py`, which checks every notebook without running it (outputs, parameters, headings, syntax, names of the package) and runs them only with `HYBRIDODE_WALKTHROUGHS=1`.
 
 ## Git
 
 - **Fork workflow:** Development runs on a personal fork (`origin`) of `matthiaskoenig/neural-ode`; keep branches synced with `upstream` and never push directly to `upstream`.
 - **Never commit generated artifacts:** Datasets, weights, logs, run figures, and reports go under `HYBRIDODE_RUNS` or `hybridode/.reports/` (gitignored). Only documentation figures belong in `../docs/content/images/`.
-- **Notebooks:** Always commit walkthrough notebooks **without cell outputs** (`../docs/walkthroughs.sh` executes them for the docs site).
-- **CI:** `.github/workflows/hybridode.yml` runs from `working-directory: hybridode` on changes under `hybridode/` or `sbml2jax/`. Pre-commit config is `.pre-commit-config.yaml` at the repo root.
+- **Notebooks:** Always commit walkthrough notebooks **without cell outputs** (`../docs/walkthroughs.sh` writes their text and code as pages of the docs site and executes nothing).
+- **CI:** `.github/workflows/hybridode.yml` runs from `working-directory: hybridode` on changes under `hybridode/`, the package of `sbml2jax/` or the example models. Pre-commit config is `.pre-commit-config.yaml` at the repo root.
 
 ## Repo Overview
 
@@ -75,4 +75,4 @@ Step 4 keeps class-specific sub-steps: the heading is **Model tuning: fitting an
 - `src/hybridode/evaluation/`: Test-split evaluation, the evaluation protocol (`protocol.py`), PK/PD & solver checks, information criteria (AIC/BIC), the recovery of the parameters, the deep ensemble, multi-seed summaries, 0.7.0 fit metrics and plots, and evaluation figures.
 - `src/hybridode/reporting/`: the Single-Variant Report with its five sections (`summary_report`, `evaluation_section`, `claims`, `text`), the Cross-Variant Comparison Report (`comparison`) and the PDF of either (`pdf`), each written into a folder of its own below `hybridode/.reports/`, named by time, variant (or `comparison`) and system; a report of fewer final runs than the protocol asks is a demonstration and never enters a comparison.
 - `notebooks/`: Per-variant walkthroughs (`walkthrough_<variant_id>.ipynb`), `walkthrough_model_comparison.ipynb` (every variant on one system, `DATA` chooses it), and `walkthrough_a_studydataexploration.ipynb` (the Clinical Study Data of A, which needs a local copy of the study data and is no page of the docs).
-- `tests/`: Unit and walkthrough tests (isolated via temporary `HYBRIDODE_RUNS`).
+- `tests/`: Unit tests and the static check of the notebooks (isolated via temporary `HYBRIDODE_RUNS`). They check the software on small budgets: at most 48 patients, trainings of at most 30 Adam steps (300 on the regression problem which proves the optimizer), finished runs as copies of the templates in `tests/conftest.py` (only the B template and one run of C train longer and have to learn the data), figures rendered only where a test looks at them (`drawn`, `real_figures`).

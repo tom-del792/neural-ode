@@ -26,12 +26,22 @@ uv run pre-commit install
 
 uv run pytest                                  # unit tests and the pinned models against roadrunner
 tox r -e ruff                                  # lint and format check
-SBML2JAX_TESTSUITE=1 tox r -e testsuite        # no regressions against testsuite/results.json
+tox r -e testsuite                            # no regressions against testsuite/results.json
 ```
 
 Code style: [ruff](https://docs.astral.sh/ruff/) with the `.ruff.toml` of the module, Google style docstrings on modules, classes and functions; they are the [API reference](api/index.md).
 
-### Tests of sbml2jax
+## Checks of hybridode
+
+```bash
+cd hybridode
+uv sync --extra dev
+
+uv run pytest                                  # unit tests, a few minutes
+tox r -e ruff                                  # lint and format check
+```
+
+The tests check that the software works, not how well a model does: they train for a few steps on a few patients of the small model `docs/content/examples/absorption.xml` and of the Lotka-Volterra model. Tests which need a finished run get a copy of one which `tests/conftest.py` makes once; that run of variant B is the only one, with a short run of variant C, which has to learn its data. Figures are drawn but only rendered in the tests which look at them. The real trainings and their reports are runs of their own and never part of the tests or of the CI.
 
 | file | checks |
 | --- | --- |
@@ -47,9 +57,9 @@ Code style: [ruff](https://docs.astral.sh/ruff/) with the `.ruff.toml` of the mo
 | `tests/test_metrics.py`, `tests/test_evaluation.py`, `tests/test_fit_metrics.py` | the error formulas (RMSE, MAE, fold errors, coverage, skill) against hand-computed values; AUC, Cmax and tmax, the error model recovered from known noise, AIC and BIC from their formulas, the summary over seeds, the evaluation of a run and of variant A; the measures of the goodness of fit against the apixaban fit and the curve figures |
 | `tests/test_solver_checks.py`, `tests/test_surrogates.py`, `tests/test_extrapolation.py`, `tests/test_uncertainty.py`, `tests/test_figures.py` | the add-ons of the model class: counted evaluations of the right-hand side, the change at a tenth of the tolerances and the swap of the solver; the mass balance, the violations and the speed of a proxy; the error beyond the sampling window; predictive intervals and their scores; the figures of where and how a model is wrong |
 | `tests/test_reporting.py` | the Single-Variant Report of a variant and the Cross-Variant Comparison: every report is a folder named by time, variant and system and is never overwritten, `report.md` and `report.json` hold the tuning and the evaluation, the figures lie in that folder, are linked and stand under the heading of their evaluation family, and `report.pdf` is written where a browser can print it, several reports are combined into one, a demonstration never enters a comparison, the reports folder of the module is ignored by git |
-| `tests/test_walkthrough.py` | `notebooks/walkthrough_<variant>.ipynb` runs from the first to the last cell: the notebooks of variants A to E (B for `absorption` and `apixaban`, the others for `absorption`; the apixaban model is downloaded once) and the comparison notebook, which runs every variant on one system (for `lotka_volterra` and `absorption`), the notebook of the clinical study data where a local copy of the study data exists, and all of them are committed without outputs; they follow the six steps configuration, model setup, model data, model tuning, model evaluation and report (for the mechanistic one the tuning is model fitting and model validation) and run with a tiny budget of every round of the tuning (two trials, a few steps) |
+| `tests/test_walkthrough.py` | the notebooks of `notebooks/`, without running them: they are committed without outputs, their `parameters` cell and their headings are the agreed ones, every code cell parses, and every name they take from the package exists |
 
-All tests but `test_apixaban.py` and the apixaban cases of `test_walkthrough.py` run without a network connection on `docs/content/examples/absorption.xml`, with the generated files in a temporary directory.
+All tests but `test_apixaban.py` run without a network connection on `docs/content/examples/absorption.xml`, with the generated files in a temporary directory.
 
 ## Documentation
 
@@ -64,7 +74,14 @@ uv run zensical build --strict       # the site in docs/site/, a broken link fai
 
 ## Walk-throughs
 
-Every module has a walk-through: a notebook in `<module>/notebooks/` which follows an example from the input to the output, step by step, with the code and the result of each step. The example is chosen in its cell tagged `parameters`: a model of `sbml2jax/examples/models/models.toml` or the id of an SBML test suite case, or a case of `hybridode/configs/`; nothing in the notebook is specific to it, and the tests run it for every model or case. It is the only source of the walk-through page of its module. `docs/walkthroughs.sh` executes it with its default (the small absorption model) in the environment of the module and writes it as a page with its figures (`docs/content/sbml2jax/walkthrough.md`, `docs/content/models/walkthrough-b-simple-nn.md`); the pages are generated and not committed. The test `tests/test_walkthrough.py` of the module runs the notebook, so a change of the code which breaks it fails the checks of the module.
+Every module has a walk-through: a notebook in `<module>/notebooks/` which follows an example from the input to the output, step by step, with the code of each step. The example is chosen in its cell tagged `parameters`: a model of `sbml2jax/examples/models/models.toml` or the id of an SBML test suite case, or a case of `hybridode/configs/`; nothing in the notebook is specific to it. It is the only source of the walk-through page of its module: `docs/walkthroughs.sh` writes its text and code as a page (`docs/content/sbml2jax/walkthrough.md`, `docs/content/models/walkthrough-b-simple-nn.md`) and executes nothing; the pages are generated and not committed.
+
+The test `tests/test_walkthrough.py` of the module checks every notebook without running it: no outputs, the agreed parameters, code which parses, and imports and names of the package which exist, so a renamed function fails the checks of the module. To run the notebooks themselves with a tiny budget, which takes minutes each, set a variable:
+
+```bash
+HYBRIDODE_WALKTHROUGHS=1 uv run pytest tests/test_walkthrough.py    # in hybridode/
+SBML2JAX_WALKTHROUGHS=1 uv run pytest tests/test_walkthrough.py     # in sbml2jax/
+```
 
 | notebook | page |
 | --- | --- |
@@ -76,7 +93,7 @@ Every module has a walk-through: a notebook in `<module>/notebooks/` which follo
 | `hybridode/notebooks/walkthrough_e_latent_ode.ipynb` | [Walk-through of the LatentODE-Proxy](models/walkthrough-e-latent-ode.md) |
 | `hybridode/notebooks/walkthrough_model_comparison.ipynb` | [Walk-through of the model comparison](models/walkthrough-model-comparison.md) |
 
-Notebooks are committed without outputs. `hybridode/notebooks/walkthrough_a_studydataexploration.ipynb`, the exploration of the clinical study data of variant A, is no page: it needs a local copy of the study data. A later hybrid variant gets its own notebook, `walkthrough_<variant>.ipynb`, and a line in `docs/walkthroughs.sh`.
+Notebooks are committed without outputs. `hybridode/notebooks/walkthrough_a_studydataexploration.ipynb`, the exploration of the clinical study data of variant A, is no page: it needs a local copy of the study data. A later hybrid variant gets its own notebook, `walkthrough_<variant>.ipynb`, and a line in `docs/walkthroughs.sh` and in `tests/test_walkthrough.py`.
 
 Some pages show files of the repository, included with `--8<--` (pymdownx.snippets), so they cannot go out of date:
 
@@ -88,4 +105,4 @@ Some pages show files of the repository, included with `--8<--` (pymdownx.snippe
 | [Generated module](sbml2jax/generated-module.md) | `docs/content/examples/absorption.py` | `uv run sbml2jax ../docs/content/examples/absorption.xml -o ../docs/content/examples/absorption.py` in `sbml2jax/` |
 | [Pinned models](sbml2jax/models.md) | `sbml2jax/examples/models/models.toml`, `sbml2jax/examples/verify_model.py` | edited by hand |
 
-The workflow `.github/workflows/docs.yml` regenerates `docs/content/examples/absorption.py` and fails if it differs from the committed file, executes the walk-throughs, builds the site with `--strict` on every pull request, and publishes it to GitHub Pages on every push to `main`. The site is https://matthiaskoenig.github.io/neural-ode/; GitHub Pages is enabled in the settings of the repository (Pages, source "GitHub Actions").
+The workflow `.github/workflows/docs.yml` regenerates `docs/content/examples/absorption.py` and fails if it differs from the committed file, writes the walk-through pages, builds the site with `--strict` on every pull request, and publishes it to GitHub Pages on every push to `main`. The site is https://matthiaskoenig.github.io/neural-ode/; GitHub Pages is enabled in the settings of the repository (Pages, source "GitHub Actions").

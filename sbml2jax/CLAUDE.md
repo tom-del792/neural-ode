@@ -141,15 +141,15 @@ The pipeline is `sbml.read_document` -> `analysis.analyse` -> `codegen.generate`
   function of `examples/verify_model.py`) and, for a test suite case, with
   its expected results (the functions of `testsuite/runner.py` and
   `compare.py`). Nothing in it is specific to a model. It is the only source
-  of the documentation page (`docs/walkthroughs.sh` executes it with the
-  default); `tests/test_walkthrough.py` runs it for every model of
-  `models.toml` and two test suite cases. Committed without outputs; a change
-  of an interface it uses updates it.
+  of the documentation page (`docs/walkthroughs.sh` writes its text and
+  code, nothing is executed). Committed without outputs; a change of an
+  interface it uses updates it: `tests/test_walkthrough.py` checks every
+  notebook without running it (outputs, parameters, syntax, names of the
+  package) and runs them only with `SBML2JAX_WALKTHROUGHS=1`.
 - `notebooks/walkthrough_testsuite.ipynb`: runs the SBML test suite locally
   (`CASES`, `PROCESSES`, `RESULTS`, `REPORT` in its cell tagged `parameters`)
   and writes `testsuite/results.json` and `docs/testsuite.md`, as
-  `sbml2jax-testsuite run` does; `tests/test_walkthrough.py` runs it for two
-  cases into a temporary directory.
+  `sbml2jax-testsuite run` does.
 - `testsuite/`: `sbml2jax-testsuite run|report`. `cases.py` and `compare.py`
   are adapted from sbml2cellml (download of the suite 3.5.0 into
   `~/.cache/sbml2jax`, settings, `|value - expected| <= absolute + relative *
