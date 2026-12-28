@@ -3,6 +3,7 @@
 `data/` imports nothing of the package, `setup/` imports `data/`, `tuning/` and `evaluation/` import `setup/`
 and `data/` and never each other, `reporting/` is on top and nothing imports it. A variant is named in
 `setup/variants/` and in the configuration only: everything else asks the registry (`VariantSpec`).
+The tests have the folders of the package.
 """
 
 import ast
@@ -31,6 +32,9 @@ ALLOWED = {
 LAYERS = ("config", "blocks", "variants", "io")
 #: what no longer exists
 GONE = ("hybridode.mechanistic", "hybridode.shared", "hybridode.setup.nn", "hybridode.setup.seeds")
+TESTS = Path(__file__).parent
+#: the tests which belong to no single package
+TOP_LEVEL_TESTS = {"test_architecture.py", "test_cli.py", "test_walkthrough.py"}
 
 
 def _imports(path: Path) -> list[str]:
@@ -96,6 +100,16 @@ def test_no_variant_is_named_outside_of_its_own_module(part: str) -> None:
                 assert not ids.search(node.value) or "\n" in node.value, f"{path.name}: {node.value!r}"
             if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "hasattr":
                 raise AssertionError(f"{path.name}: hasattr on {ast.unparse(node.args[0])}")
+
+
+def test_the_tests_mirror_the_package() -> None:
+    """A test file lies in the folder of the package it tests, a variant has the file `test_<variant>.py`."""
+    folders = {path.name for path in TESTS.iterdir() if path.is_dir() and path.name != "__pycache__"}
+    assert folders == set(ALLOWED)
+    assert {path.name for path in TESTS.glob("test_*.py")} == TOP_LEVEL_TESTS
+    tested = {path.stem.removeprefix("test_") for path in (TESTS / "setup" / "variants").glob("test_*.py")}
+    modules = {path.stem for path in (SETUP / "variants").glob("*.py")} - {"__init__", "base"}
+    assert tested == modules
 
 
 def test_version() -> None:

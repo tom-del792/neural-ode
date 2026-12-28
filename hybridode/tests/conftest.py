@@ -86,7 +86,7 @@ def _environment(patch: pytest.MonkeyPatch, directory: Path, figures: bool = Fal
 
     Variables, not patches, because they also reach the kernel of a notebook, which is another process.
     Without `figures` a figure is drawn but not rendered, which takes most of the time of an evaluation:
-    its file is an image of one pixel. No PDF is printed, `test_reporting.py` asks for one.
+    its file is an image of one pixel. No PDF is printed, `test_pdf.py` asks for one.
     """
     runs = directory / "runs"
     patch.setenv(RUNS_ENV, str(runs))
