@@ -33,6 +33,14 @@ LAYERS = ("config", "blocks", "variants", "io")
 #: what no longer exists
 GONE = ("hybridode.mechanistic", "hybridode.shared", "hybridode.setup.nn", "hybridode.setup.seeds")
 TESTS = Path(__file__).parent
+#: the folders inside the folders of the tests
+TEST_FOLDERS = {
+    "data": set(),
+    "setup": {"blocks", "variants"},
+    "tuning": {"fitting"},
+    "evaluation": set(),
+    "reporting": set(),
+}
 #: the tests which belong to no single package
 TOP_LEVEL_TESTS = {"test_architecture.py", "test_cli.py", "test_walkthrough.py"}
 
@@ -104,8 +112,12 @@ def test_no_variant_is_named_outside_of_its_own_module(part: str) -> None:
 
 def test_the_tests_mirror_the_package() -> None:
     """A test file lies in the folder of the package it tests, a variant has the file `test_<variant>.py`."""
-    folders = {path.name for path in TESTS.iterdir() if path.is_dir() and path.name != "__pycache__"}
-    assert folders == set(ALLOWED)
+
+    def folders(directory: Path) -> set[str]:
+        return {path.name for path in directory.iterdir() if path.is_dir() and path.name != "__pycache__"}
+
+    assert folders(TESTS) == set(ALLOWED)
+    assert {name: folders(TESTS / name) for name in ALLOWED} == TEST_FOLDERS
     assert {path.name for path in TESTS.glob("test_*.py")} == TOP_LEVEL_TESTS
     tested = {path.stem.removeprefix("test_") for path in (TESTS / "setup" / "variants").glob("test_*.py")}
     modules = {path.stem for path in (SETUP / "variants").glob("*.py")} - {"__init__", "base"}

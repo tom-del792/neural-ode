@@ -77,8 +77,9 @@ cache-keys = [{ file = "pyproject.toml" }, { file = "src/hybridode/__init__.py" 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # one worker per core, at most four: each holds JAX and its compiled programs in
-# about 3 GB, and more of them exhaust the memory of a machine with many cores
-addopts = "-n auto --maxprocesses=4"
+# about 3 GB, and more of them exhaust the memory of a machine with many cores;
+# a file stays on one worker, which makes its module fixtures once
+addopts = "-n auto --maxprocesses=4 --dist=loadfile"
 markers = [
 	"empty_runs: starts without the datasets which the tests share",
 	"real_figures: renders its figures instead of writing an image of one pixel",

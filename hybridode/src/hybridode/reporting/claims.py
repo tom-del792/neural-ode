@@ -98,7 +98,7 @@ def _respects_structure(summary: dict) -> Claim:
 
 
 def _solver_independent(summary: dict, protocol: Protocol) -> Claim:
-    """Both checks of Table 5.5: stricter tolerances (`e_num`) and the swap of the solver (`delta`)."""
+    """Both checks of `evaluation.solver_checks`: stricter tolerances (`e_num`), another solver (`delta`)."""
     claim, comparator = "Independent of the solver", "stricter tolerances and a second solver"
     change = _mean(summary, "solver.numerical_error.max_difference")
     e_num = _mean(summary, "solver.numerical_error.e_num")
@@ -207,7 +207,7 @@ def _partially_observed(summary: dict, protocol: Protocol, observed: str) -> Cla
 
 
 def assess(variant: str, summary: dict, protocol: Protocol, observed: str = "full") -> list[Claim]:
-    """The claims of Table 5.5 which apply to a variant, with their verdicts.
+    """The claims which apply to a variant, judged by `protocol.claims` of `configs/evaluation.toml`.
 
     Args:
         variant: The variant of the final runs, one of `config.IMPLEMENTED`.

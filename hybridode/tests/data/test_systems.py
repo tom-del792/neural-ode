@@ -37,8 +37,8 @@ def test_absorption_data() -> None:
     assert [config.observables[n].role for n in config.observables] == ["state", "state", "state", "derived"]
 
 
-def test_the_cases_follow_the_data_chapter() -> None:
-    """The three systems have the sizes, times and ranges the thesis specifies."""
+def test_the_cases_follow_the_system_configs() -> None:
+    """The sizes, times and ranges of the three system configurations in `configs/`."""
     lv = read_data_config(DATA / "lotka_volterra.toml")
     assert (lv.n_subjects, len(lv.times), lv.times[-1], lv.missing_fraction) == (512, 81, 20.0, 0.0)
     assert lv.input_names == ("y1", "y2") and tuple(lv.parameters) == ("alpha", "beta", "gamma", "delta")

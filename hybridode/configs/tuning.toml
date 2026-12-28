@@ -31,7 +31,7 @@ kind = "log"
 low = 1e-4
 high = 3e-2
 
-# Round 1: numerics, for D and E (Table 4.8). The tolerances are quantities of the data file ([numerics]),
+# Round 1: numerics, for D and E. The tolerances are quantities of the data file ([numerics]),
 # which every trial overrides; the mechanistic model reads the same table. Each trial is compared with a solve
 # at a tenth of its tolerances (the self-consistency, in units of the scale of the observables), and the setting
 # is chosen by that and by the solver steps, not by the validation loss: a loose solver can lower the loss by
@@ -68,7 +68,7 @@ name = "rtol 1e-5, atol 1e-7"
 "numerics.rtol" = 1e-5
 "numerics.atol" = 1e-7
 
-# Round 2: trainability (Table 4.8): the range in which the training works. The scale of the last layer is
+# Round 2: trainability: the range in which the training works. The scale of the last layer is
 # scientific for B to E (three cells); the learning rate, the warmup and, for the variants which solve an ODE
 # (D, E), the growing horizons are tuned in every cell. The free output scale never applies to the hybrids F to I,
 # which start from the mechanistic model (the sampler refuses it). 20 trials in each of the three cells.
@@ -95,7 +95,7 @@ kind = "choice"
 values = [[1.0], [0.3, 1.0], [0.3, 0.6, 1.0]]
 variants = ["d_neural_ode", "e_latent_ode"]
 
-# Round 3: objective (Table 4.8): the loss and the error model are one scientific setting, an arm. The three arms
+# Round 3: objective: the loss and the error model are one scientific setting, an arm. The three arms
 # are judged by the same validation quantity (select = "mse"), and the learning rate and the weight decay are
 # tuned in every treatment group, the same values in each.
 [rounds.03_objective]
@@ -125,7 +125,7 @@ name = "nll, fixed noise"
 "training.loss" = "nll"
 "training.noise" = "fixed"
 
-# Round 4: capacity (Table 4.8): width and depth in every cell of the grid, with the learning rate and the
+# Round 4: capacity: width and depth in every cell of the grid, with the learning rate and the
 # weight decay tuned in each; the number of basis functions of C and the latent size of E belong to their
 # variants only. Twenty trials per cell, so that the best trial of a cell is a reliable estimate of what the
 # cell can do.

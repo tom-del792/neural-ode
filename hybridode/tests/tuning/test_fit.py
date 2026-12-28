@@ -42,7 +42,7 @@ def test_gaussian_nll() -> None:
 def test_the_training_nll_and_the_evaluated_nll_differ_by_the_constant_only(
     small_synthetic: SyntheticData,
 ) -> None:
-    """One formula for both: the loss leaves out `0.5 ln(2 pi)` (Table 2.1), the evaluation keeps it."""
+    """`tuning.objective.gaussian_nll` leaves out `0.5 ln(2 pi)`, `evaluation.information.mean_nll` has it."""
     part = small_synthetic.subset("test")
     rng = np.random.default_rng(0)
     prediction = part.y_clean * (1 + 0.1 * rng.standard_normal(part.y_clean.shape))
