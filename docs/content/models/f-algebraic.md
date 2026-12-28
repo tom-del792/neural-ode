@@ -5,9 +5,8 @@
 
 With variant F the hybrid models proper begin. The ODE system stays exactly as published, and a network corrects only the algebraic law $w(t) = h(u(t))$ of a derived quantity, the step from the state $u(t)$ to the effects.
 
-| | |
-| --- | --- |
 | variant id | `f_algebraic` (planned) |
+| --- | --- |
 | input | the concentration $C(t)$ which drives the effect |
 | network | a factor on the algebraic law $h$ |
 | output | the derived quantities $w(t)$ |

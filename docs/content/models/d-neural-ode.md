@@ -2,9 +2,8 @@
 
 Variant D replaces the whole ODE system by a learned one. It is a proxy and not a hybrid model: no equation of the mechanistic model is kept. What changes against the SimpleNN-Proxy [B](b-simple-nn.md) is **what the network computes**, not the network itself.
 
-| | |
-| --- | --- |
 | variant id | `d_neural_ode` |
+| --- | --- |
 | input | the observables as state, $p$, and the entries of $u_0$ which are no observable |
 | network | one multilayer perceptron in place of the whole right-hand side |
 | output | the derivative of the observables |

@@ -2,9 +2,8 @@
 
 Variant A integrates the SBML equations with known initial values, covariates and rate parameters. It generates the synthetic data and is the reference for accuracy and speed of the surrogates [B](b-simple-nn.md) to [E](e-latent-ode.md), and the model which the hybrid variants [F](f-algebraic.md) to [I](i-coupled.md) start from.
 
-| | |
-| --- | --- |
 | variant id | `a_mechanistic` |
+| --- | --- |
 | input | initial values $u_0$, parameters $p$, the times |
 | network | none |
 | output | states $u(t)$, derived quantities $w(t)$ and the observables $y(t)$ |

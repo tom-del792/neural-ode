@@ -2,9 +2,8 @@
 
 A neural network learns the time courses of simulated patients directly, one time at a time. There is no right-hand side, no state and no solver: the network maps the time, the initial values $u_0$ and the parameters $p$ of a patient to all observables at once, pharmacokinetics and pharmacodynamics. B is the simplest surrogate and the default of `--variant`.
 
-| | |
-| --- | --- |
 | variant id | `b_simple_nn` |
+| --- | --- |
 | input | time (linear and logarithmic), $u_0$, $p$ |
 | network | one multilayer perceptron in place of the whole model |
 | output | the $K$ observables at that time |

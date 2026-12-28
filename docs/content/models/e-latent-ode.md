@@ -2,9 +2,8 @@
 
 Variant E keeps everything of [D](d-neural-ode.md) except the middle: the ODE no longer runs on the observables but on a latent state of its own. An encoder sets its start, or one trained vector where every trajectory starts alike, and a decoder reads the observables from it.
 
-| | |
-| --- | --- |
 | variant id | `e_latent_ode` |
+| --- | --- |
 | input | $u_0$, $p$ |
 | network | encoder $e_\phi$ (or a trained start $z_0$), right-hand side $f_\theta$ and decoder $d_\psi$ in place of the whole model |
 | output | the observables, read from the latent state |

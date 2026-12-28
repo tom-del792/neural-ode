@@ -2,9 +2,8 @@
 
 Variant C is the SimpleNN-Proxy of [B](b-simple-nn.md) with another last layer: instead of the observables at one time, the network gives the coefficients of a spline per observable, so one evaluation is the whole curve. It is a proxy without mechanism, like B.
 
-| | |
-| --- | --- |
 | variant id | `c_spline` |
+| --- | --- |
 | input | $u_0$, $p$ |
 | network | one multilayer perceptron in place of the whole model |
 | output | $n_c$ spline coefficients per observable, $n_c \times K$ values |

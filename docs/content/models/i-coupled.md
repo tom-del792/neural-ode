@@ -5,9 +5,8 @@
 
 Variant I puts several networks into the same model, for example two rate terms of variant [G](g-ude.md) together with the effect network of variant [F](f-algebraic.md), and trains them through the ODE solver.
 
-| | |
-| --- | --- |
 | variant id | `i_coupled` (planned) |
+| --- | --- |
 | input | as in F and G |
 | network | several, in the right-hand side, the parameters and the algebraic laws |
 | output | rates, factors and derived quantities |

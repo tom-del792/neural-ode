@@ -5,9 +5,8 @@
 
 Variant G puts a network inside the ODE system. The structure of the model, its mass balances and all its other equations stay; one poorly known term is learned. This is a universal differential equation in the sense of [Rackauckas *et al.*](../references.md#hybrid-models).
 
-| | |
-| --- | --- |
 | variant id | `g_ude` (planned) |
+| --- | --- |
 | input | states, or known properties of a patient |
 | network | one term of the right-hand side, or a factor of a parameter |
 | output | a rate, or a factor of a rate |

@@ -95,7 +95,7 @@ nav = [
   { "API reference" = [
     "api/index.md",
     { "sbml2jax" = [
-      "api/sbml2jax.md",
+      { "Overview" = "api/sbml2jax.md" },
       { "sbml2jax.model" = "api/model.md" },
       { "sbml2jax.convert" = "api/convert.md" },
       { "sbml2jax.sbml" = "api/sbml.md" },
@@ -108,7 +108,7 @@ nav = [
       { "sbml2jax.testsuite" = "api/testsuite.md" },
     ] },
     { "hybridode" = [
-      "api/hybridode.md",
+      { "Overview" = "api/hybridode.md" },
       { "hybridode.data" = "api/hybridode-data.md" },
       { "hybridode.setup" = "api/hybridode-setup.md" },
       { "hybridode.tuning" = "api/hybridode-tuning.md" },

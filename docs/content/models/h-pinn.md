@@ -5,9 +5,8 @@
 
 Variant H learns the same single term as variant [G](g-ude.md), a rate inside the right-hand side or a factor of a parameter, but takes the ODE solver out of the training loop. This is an inverse physics-informed neural network (PINN) in the sense of [Raissi *et al.*](../references.md#hybrid-models).
 
-| | |
-| --- | --- |
 | variant id | `h_pinn` (planned) |
+| --- | --- |
 | input | $t$, $u_0$, $p$ for the state surrogate; as in G for the term |
 | network | a state surrogate $u_\phi$ for the training, and the term of G |
 | output | the state, and the rate or factor |
