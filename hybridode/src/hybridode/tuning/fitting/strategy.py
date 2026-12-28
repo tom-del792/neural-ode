@@ -102,7 +102,7 @@ def final_model(fits: list[SimpleNamespace]) -> JaxModel:
     return last.model.with_inputs(dict(zip(last.objective.names, last.best, strict=True)))
 
 
-def weighted_error(data: FitData, prediction: np.ndarray, kind: str) -> tuple[float, int]:
+def _weighted_error(data: FitData, prediction: np.ndarray, kind: str) -> tuple[float, int]:
     """Root of the mean squared weighted residual of the points of one kind, and their count."""
     weighted = residuals(data, prediction).weighted[data.kind_points(kind)]
     count = int(np.isfinite(weighted).sum())
@@ -129,8 +129,8 @@ def validate(
         max_ratio: The largest accepted ratio of the validation error to the training error.
     """
     prediction = np.asarray(Predictor(model, data, settings)())
-    training, _ = weighted_error(data, prediction, COST_KINDS[0])
-    validation, n_validation = weighted_error(data, prediction, VALIDATION)
+    training, _ = _weighted_error(data, prediction, COST_KINDS[0])
+    validation, n_validation = _weighted_error(data, prediction, VALIDATION)
     ratio = validation / training if training > 0 else float("nan")
     accepted = bool(n_validation and np.isfinite(ratio) and ratio <= max_ratio)
     return Validation(strategy, training, validation, n_validation, ratio, max_ratio, accepted)

@@ -43,11 +43,11 @@ def mlp(
     """
     network = eqx.nn.MLP(n_in, n_out, width, depth, activation=ACTIVATIONS[activation], key=key)
     if zero_last:
-        return scale_last_layer(network, 0.0)
-    return network if last_scale is None else scale_last_layer(network, last_scale)
+        return _scale_last_layer(network, 0.0)
+    return network if last_scale is None else _scale_last_layer(network, last_scale)
 
 
-def scale_last_layer(network: eqx.nn.MLP, factor: float) -> eqx.nn.MLP:
+def _scale_last_layer(network: eqx.nn.MLP, factor: float) -> eqx.nn.MLP:
     """The network with the weights and biases of its last layer multiplied by `factor`."""
     last = network.layers[-1]
     return eqx.tree_at(

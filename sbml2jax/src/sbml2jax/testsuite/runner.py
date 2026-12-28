@@ -47,7 +47,7 @@ def _error(err: BaseException) -> str:
     return f"{type(err).__name__}: {err}".strip()
 
 
-def roadrunner_selections(case: Case, species: set[str]) -> list[str]:
+def _roadrunner_selections(case: Case, species: set[str]) -> list[str]:
     """Return the roadrunner selections of the case variables (`[S]` for concentrations)."""
     return [
         f"[{v}]" if v in species and v in case.settings.concentration else v for v in case.settings.variables
@@ -67,7 +67,7 @@ def run_roadrunner(case: Case) -> pd.DataFrame:
     rr.integrator.setValue("relative_tolerance", RTOL)
     rr.integrator.setValue("absolute_tolerance", ATOL)
     rr.integrator.setValue("maximum_num_steps", MAX_STEPS)
-    rr.timeCourseSelections = ["time", *roadrunner_selections(case, species)]
+    rr.timeCourseSelections = ["time", *_roadrunner_selections(case, species)]
     s = case.settings
     result = rr.simulate(s.start, s.end, s.steps + 1)
     return strip_brackets(pd.DataFrame(np.asarray(result), columns=list(result.colnames)))

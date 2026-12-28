@@ -36,33 +36,33 @@ from hybridode.evaluation.protocol import default_protocol
 from hybridode.setup.blocks.metrics import nan_mean
 
 
-def fold_columns() -> tuple[str, ...]:
+def _fold_columns() -> tuple[str, ...]:
     """The columns of the shares within a fold, `within_<factor>fold` for each factor of the protocol."""
     return tuple(f"within_{factor:g}fold" for factor in default_protocol().layer1.fold_factors)
 
 
-def sd_columns() -> tuple[str, ...]:
+def _sd_columns() -> tuple[str, ...]:
     """The columns of the shares within standard deviations, `within_<width>sd` for each width."""
     return tuple(f"within_{width:g}sd" for width in default_protocol().layer1.coverage_sd)
 
 
-def kind_columns() -> tuple[str, ...]:
+def _kind_columns() -> tuple[str, ...]:
     """The columns of the table per kind of curve."""
     return (
         "n", "k", "cost", "MSE", "RMSE", "NRMSE", "RMSE_w", "R2", "AIC", "BIC", "GMFE", "AFE",
-        *fold_columns(), *sd_columns(), "AIC_sd", "BIC_sd",
+        *_fold_columns(), *_sd_columns(), "AIC_sd", "BIC_sd",
     )  # fmt: skip
 
 
-def observable_columns() -> tuple[str, ...]:
+def _observable_columns() -> tuple[str, ...]:
     """The columns of the table per observable."""
-    return ("n", "RMSE", "NRMSE", "median_sd", "GMFE", "AFE", *fold_columns(), *sd_columns())
+    return ("n", "RMSE", "NRMSE", "median_sd", "GMFE", "AFE", *_fold_columns(), *_sd_columns())
 
 
-def mapping_columns() -> tuple[str, ...]:
+def _mapping_columns() -> tuple[str, ...]:
     """The columns of the table per mapping."""
     return (
-        "n", "MSE", "RMSE", "NRMSE", "RMSE_w", "R2", "GMFE", "AFE", *fold_columns(), *sd_columns(),
+        "n", "MSE", "RMSE", "NRMSE", "RMSE_w", "R2", "GMFE", "AFE", *_fold_columns(), *_sd_columns(),
     )  # fmt: skip
 
 
@@ -192,13 +192,13 @@ def fit_tables(data: FitData, prediction: np.ndarray, n_parameters: int = 0) -> 
         chi2 = float(np.sum(((data.value[rows] - prediction[rows])[known] / sd[known]) ** 2))
         m["AIC_sd"] = chi2 + 2 * n_parameters
         m["BIC_sd"] = chi2 + n_parameters * np.log(max(int(known.sum()), 1))
-        kinds.append({"kind": data.kinds[kind]} | {c: m[c] for c in (*kind_columns(), *truth)})
+        kinds.append({"kind": data.kinds[kind]} | {c: m[c] for c in (*_kind_columns(), *truth)})
     observables = []
     for (kind, observable), rows in _grouped(data.point_kind, data.point_observable):
         m = _measures(data, prediction, rows, residual, truth)
         observables.append(
             {"kind": data.kinds[kind], "observable": data.observables[observable]}
-            | {c: m[c] for c in (*observable_columns(), *truth)}
+            | {c: m[c] for c in (*_observable_columns(), *truth)}
         )
     mappings = []
     for (mapping, kind), rows in _grouped(data.point_mapping, data.point_kind):
@@ -209,7 +209,7 @@ def fit_tables(data: FitData, prediction: np.ndarray, n_parameters: int = 0) -> 
                 "mapping": data.mappings[mapping],
                 "kind": data.kinds[kind],
             }
-            | {c: m[c] for c in (*mapping_columns(), *truth)}
+            | {c: m[c] for c in (*_mapping_columns(), *truth)}
         )
     return FitTables(kinds=kinds, observables=observables, mappings=mappings)
 
