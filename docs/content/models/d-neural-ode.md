@@ -86,7 +86,7 @@ It has no mass balance and no guarantee that a concentration starts at zero or s
 
 ## Walk-through
 
-[Walk-through of the NeuralODE-Proxy](walkthrough-d-neural-ode.md) follows one run through the six steps of the process: configuration, model setup (the right-hand side), model data (the data, the split, the scaling, the initial value and the solver), model tuning (one training run in stages, shown once, and four rounds of studies which choose the setting on the validation patients), model evaluation (the setting of the last round on the test patients) and report, each with its code and its result. It is the notebook `hybridode/notebooks/walkthrough_d_neural_ode.ipynb`.
+[Walk-through of the NeuralODE-Proxy](walkthrough-d-neural-ode.md) follows one run through the six steps of the process: configuration, model setup (the right-hand side), model data (the data, the split, the scaling, the initial value and the solver), model tuning (one training run in stages, shown once, and four rounds of studies which choose the setting on the validation patients), model evaluation (the setting of the last round on the test patients) and report, each with its code. It is the notebook `hybridode/notebooks/walkthrough_d_neural_ode.ipynb`.
 
 ## References
 

@@ -32,7 +32,7 @@ The code contains no model ids, initial values, units or parameters. A run is de
 --8<-- "hybridode/configs/network.toml"
 ```
 
-The sampling times (`times`) are a list, or `{ start, stop, step }` with both ends included; both data files sample every minute. The ids of the initial values, the parameters and the observables are checked against the model before the simulation. `hybridode/configs/absorption.toml` with the same network file `network.toml` is the same variant B on the small [example model](../sbml2jax/generated-module.md) of this documentation; the tests run it through the same code.
+The sampling times (`times`) are a list, or `{ start, stop, step }` with both ends included; both data files sample every minute. The ids of the initial values, the parameters and the observables are checked against the model before the simulation. `hybridode/configs/absorption.toml` with the same network file `network.toml` is the same variant B on the small [example model](../sbml2jax/generated-module.md) of this documentation.
 
 ## Running it
 
@@ -50,7 +50,7 @@ uv run hybridode train configs/apixaban.toml configs/network.toml   # variant b_
 
 ## Walk-through
 
-[Walk-through of the SimpleNN-Proxy](walkthrough-b-simple-nn.md) follows the small run of `absorption` with `network.toml` through the six steps of the process, configuration, model setup, model data, model tuning, model evaluation and report, with the code of each step and its result. It is the notebook `hybridode/notebooks/walkthrough_b_simple_nn.ipynb`, executed when the documentation is built; to run it yourself, open it with the environment of `hybridode/` (`uv sync --extra dev`) and choose the data and the network, for example `apixaban` and the regime `noise_free`, in its first code cell.
+[Walk-through of the SimpleNN-Proxy](walkthrough-b-simple-nn.md) follows the small run of `absorption` with `network.toml` through the six steps of the process, configuration, model setup, model data, model tuning, model evaluation and report, with the code of each step. It is the notebook `hybridode/notebooks/walkthrough_b_simple_nn.ipynb`; to run it yourself, open it with the environment of `hybridode/` (`uv sync --extra dev`) and choose the data and the network, for example `apixaban` and the regime `noise_free`, in its first code cell.
 
 ## Generated files are not in the repository
 

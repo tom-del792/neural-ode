@@ -25,7 +25,7 @@ The run directory is `<data>/<network>/c_spline/<time>-<commit>`.
 
 ## Walk-through
 
-[Walk-through of the Spline-Proxy](walkthrough-c-spline.md) is the notebook `hybridode/notebooks/walkthrough_c_spline.ipynb`, executed when the documentation is built.
+[Walk-through of the Spline-Proxy](walkthrough-c-spline.md) is the notebook `hybridode/notebooks/walkthrough_c_spline.ipynb`.
 
 ## Result for apixaban
 

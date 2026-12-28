@@ -20,7 +20,7 @@ The exposure grows **less than proportionally** with the dose, which the model e
 
 ## A second, small model
 
-Nothing in this module may depend on one substance. A made-up one-compartment model with first-order absorption, linear elimination and an Emax effect (`docs/content/examples/absorption.xml`) runs through the same code in every test and in every walk-through. If a hidden assumption about apixaban creeps into the code, the small model is where it shows.
+Nothing in this module may depend on one substance. A made-up one-compartment model with first-order absorption, linear elimination and an Emax effect (`docs/content/examples/absorption.xml`) runs through the same code. If a hidden assumption about apixaban creeps into the code, the small model is where it shows.
 
 ## What a simulation is
 

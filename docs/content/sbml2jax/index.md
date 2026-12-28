@@ -25,7 +25,7 @@ flowchart LR
 3. [`codegen.generate`](../api/codegen.md) writes the module with `initial`, `rhs` and `outputs`, each with only the definitions it needs in topological order, see [Generated module](generated-module.md).
 4. [`model.JaxModel`](../api/model.md) wraps the module, holds the inputs and solves the system, see [Simulation](simulation.md).
 
-[`convert.convert_sbml2jax`](../api/convert.md) runs steps 1 to 3, `JaxModel.from_sbml` all four. [Walk-through](walkthrough.md) follows a model through every step, with the code and the result of each; the notebook `sbml2jax/notebooks/walkthrough.ipynb` runs it for any model of the [models file](models.md#the-models-file) or any case of the [SBML test suite](testsuite.md).
+[`convert.convert_sbml2jax`](../api/convert.md) runs steps 1 to 3, `JaxModel.from_sbml` all four. [Walk-through](walkthrough.md) follows a model through every step, with the code of each; the notebook `sbml2jax/notebooks/walkthrough.ipynb` runs it for any model of the [models file](models.md#the-models-file) or any case of the [SBML test suite](testsuite.md).
 
 ## Design
 
