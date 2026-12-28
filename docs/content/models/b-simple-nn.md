@@ -82,6 +82,12 @@ The simulated data and the split are the same on every machine. The trained weig
 
 `fit` and the loss know nothing about the SimpleNN; the other variants train with the same functions.
 
+## Result for apixaban
+
+The numbers come from finished runs with the full tuning budget and are measured on the test patients, see [Results](index.md#results). Data regime `noisy`, all states observed.
+
+--8<-- "docs/results/apixaban--noisy--b_simple_nn.md"
+
 ## What this variant cannot do
 
 The network has no knowledge of the system: it keeps no mass balance and no positivity, its predictions at neighbouring times are linked only by the smoothness of the network, and it cannot be trusted outside the times, initial values and parameters of the training data. This is the reason for the hybrid models: the mechanistic model gives the structure, and a network only replaces a term which is poorly known.

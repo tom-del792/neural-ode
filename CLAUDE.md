@@ -19,7 +19,10 @@ commands of a module from its directory.
 - `docs/`: the documentation site, not a module: pages in `docs/content/`,
   `zensical.toml` and the build tools (`pyproject.toml`, `uv.lock`); run
   `uv sync`, `sh walkthroughs.sh` (pages from the walk-through notebooks of
-  the modules) and `uv run zensical build --strict` from `docs/`.
+  the modules), `uv run python chapters.py` (methodology chapters, placeholders
+  where they are missing) and `uv run zensical build --strict` from `docs/`.
+  `docs/results/` holds the results which `publish_results.py` takes over from
+  finished reports; never edit them by hand.
 
 New modules (hybrid models, PEtab SciML export) go into new top-level
 directories and depend on `sbml2jax` as a package, not by importing its files.

@@ -51,6 +51,12 @@ uv run hybridode train configs/absorption.toml configs/network.toml --variant e_
 
 As for every variant, `--variant` says how the network is used and the network file says nothing about it. The run directory is `<data>/<network>/<variant>/<time>-<commit>` and `run.json` records the variant.
 
+## Result for apixaban
+
+The numbers come from finished runs with the full tuning budget and are measured on the test patients, see [Results](index.md#results). Data regime `noisy`, all states observed.
+
+--8<-- "docs/results/apixaban--noisy--e_latent_ode.md"
+
 ## What this variant cannot do
 
 The latent state has **no meaning and is not unique**: other triples of start, right-hand side and decoder give the same observables, and the state can be rotated and rescaled as long as the decoder compensates. For a proxy, whose purpose is speed and accuracy, that is acceptable, but nothing can be read off the learned dynamics. This is the dividing line to variants F to I, where the network sits in a place which has a meaning.

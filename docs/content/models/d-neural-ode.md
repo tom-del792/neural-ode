@@ -48,6 +48,12 @@ uv run hybridode train configs/absorption.toml configs/network.toml --variant d_
 
 `configs/network.toml` never distinguishes the variants. The same file serves B and D, which is what makes the comparison of the two fair: same width, same depth, same number of steps. One key of a network file is read only by the variants which solve an ODE and has a default, so a file written for variant B works unchanged: `horizons` in `[training]`. The tolerances of the solver and its step limit are the `[numerics]` of the data file, which the mechanistic model reads as well. The run directory is `<data>/<network>/<variant>/<time>-<commit>`, and `run.json` records the variant.
 
+## Result for apixaban
+
+The numbers come from finished runs with the full tuning budget and are measured on the test patients, see [Results](index.md#results). Data regime `noisy`, all states observed.
+
+--8<-- "docs/results/apixaban--noisy--d_neural_ode.md"
+
 ## What this variant cannot do
 
 It has no mass balance and no guarantee that a concentration starts at zero or stays positive. It knows one dose at time zero; further doses would have to enter as jumps of the state at the dosing times. Extrapolation outside the training data is not guaranteed. And it rests on the sufficiency of the observables as a state, which is false in general.

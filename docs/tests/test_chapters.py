@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from chapters import CHAPTERS, FIGURES, indent_lists, write_pages  # noqa: E402
+from chapters import CHAPTERS, FIGURES, indent_lists, write_pages
 
 
 class IndentLists(unittest.TestCase):

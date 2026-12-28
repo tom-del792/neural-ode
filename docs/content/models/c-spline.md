@@ -27,6 +27,12 @@ The run directory is `<data>/<network>/c_spline/<time>-<commit>`.
 
 [Walk-through of the spline variant](walkthrough-c-spline.md) is the notebook `hybridode/notebooks/walkthrough_c_spline.ipynb`.
 
+## Result for apixaban
+
+The numbers come from finished runs with the full tuning budget and are measured on the test patients, see [Results](index.md#results). Data regime `noisy`, all states observed.
+
+--8<-- "docs/results/apixaban--noisy--c_spline.md"
+
 ## What this variant cannot do
 
 It cannot predict a time outside the first and the last sampling time, where its basis is not defined. Like B it keeps no mass balance and no positivity.

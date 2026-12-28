@@ -32,6 +32,22 @@ One walk-through runs every variant on one system, side by side and on the same 
 
 The progression is deliberate: the mechanism alone (A), no mechanism at all (B and C), learned dynamics without mechanism (D and E), the mechanism kept and only an algebraic law replaced (F), a network inside the ODE system (G), the same term learned without a solver (H), several networks at once (I). B to E are surrogates, which say how much a purely learned model can do and how fast it is; F to I are the hybrid models proper.
 
+## Results
+
+The results are not computed when this site is built: they are taken over from finished reports of `hybridode`, each with the commit, the dataset, the seeds and the tuning budget it was made with. Only runs with the full budget of the protocol are shown; a run with a reduced budget is a demonstration and enters no comparison. The comparisons below use the data regime `noisy` with all states observed.
+
+### Lotka-Volterra
+
+--8<-- "docs/results/lotka_volterra--noisy--comparison.md"
+
+### Absorption
+
+--8<-- "docs/results/absorption--noisy--comparison.md"
+
+### Apixaban
+
+--8<-- "docs/results/apixaban--noisy--comparison.md"
+
 ## What all of them share
 
 - **Data**: synthetic data of simulated patients from `hybridode.data` (population, simulation with `sbml2jax`, noise, split by patient), and the measurements of clinical studies through `hybridode.data.studies`. Synthetic data are split by patient and clinical data by study, 60/20/20 into training, validation and test.
