@@ -41,7 +41,7 @@ concurrency:
 jobs:
   docs:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: docs
@@ -50,7 +50,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-      - name: Install zensical and mkdocstrings from uv.lock
+      - name: Install the tools of the site from uv.lock
         run: uv sync --locked
       - name: Check that the generated module on the Generated module page is current
         # regenerates docs/content/examples/absorption.py with the current converter; a
@@ -58,17 +58,8 @@ jobs:
         run: |
           uv run --directory ../sbml2jax --frozen sbml2jax ../docs/content/examples/absorption.xml -o ../docs/content/examples/absorption.py
           git diff --exit-code content/examples/absorption.py
-      - name: Put libpython on the library search path
-        # the extension of libroadrunner links against libpython3.X.so.1.0, which the
-        # standalone interpreters of uv ship but never load; the sbml2jax walk-through
-        # imports roadrunner (same fix as in sbml2jax.yml)
-        run: |
-          uv python install 3.13
-          prefix="$("$(uv python find --no-project 3.13)" -c 'import sys; print(sys.base_prefix)')"
-          echo "LD_LIBRARY_PATH=${prefix}/lib" >> "$GITHUB_ENV"
-        shell: bash
-      - name: Execute the walk-through notebooks into pages
-        # each in the environment of its module; the pages are generated, not committed
+      - name: Write the walk-through notebooks as pages
+        # text and code only, nothing is executed; the pages are generated, not committed
         run: sh walkthroughs.sh
       - name: Build the documentation
         # --strict turns a broken link or a missing included file into a failure

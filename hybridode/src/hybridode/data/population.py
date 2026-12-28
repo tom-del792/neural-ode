@@ -1,8 +1,8 @@
-"""Virtual patients: the dose and the covariates of every patient, sampled from the configuration."""
+"""Simulated trajectories: the initial values and parameters which vary, sampled from the configuration."""
 
 import numpy as np
 
-from hybridode.config import DataConfig, Distribution
+from hybridode.data.config import DataConfig, Distribution
 
 
 def sample(distribution: Distribution, n: int, rng: np.random.Generator) -> np.ndarray:
@@ -15,11 +15,11 @@ def sample(distribution: Distribution, n: int, rng: np.random.Generator) -> np.n
 
 
 def sample_population(config: DataConfig, rng: np.random.Generator) -> np.ndarray:
-    """The patients of a case.
+    """The trajectories of a case.
 
     Returns:
-        Array of shape `(n_subjects, len(config.subject_inputs))`: the dose and
-        the covariates of every patient, in the order of `config.subject_inputs`.
+        Array of shape `(n_subjects, len(config.input_names))`: the varying initial values `u0`,
+        then the varying parameters `p`, of every trajectory, in the order of `config.input_names`.
     """
-    columns = [sample(distribution, config.n_subjects, rng) for distribution in config.subject_distributions]
+    columns = [sample(distribution, config.n_subjects, rng) for distribution in config.input_distributions]
     return np.stack(columns, axis=1)

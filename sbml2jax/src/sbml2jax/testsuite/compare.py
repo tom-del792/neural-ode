@@ -14,7 +14,6 @@ https://github.com/matthiaskoenig/sbml2cellml.
 
 from dataclasses import dataclass
 
-import libsbml
 import numpy as np
 import pandas as pd
 
@@ -112,56 +111,6 @@ def compare(result: pd.DataFrame, expected: pd.DataFrame, settings: Settings) ->
     return Comparison(tuple(comparisons), not failures, "; ".join(failures))
 
 
-def is_informative(expected: pd.DataFrame, settings: Settings) -> bool:
-    """Whether the expected results move more than the tolerance band.
-
-    A case whose expected frame is (numerically) constant for every variable
-    passes the comparison trivially no matter what the converters do; this
-    flags that so it can be told apart from a genuine check.
-
-    Args:
-        expected: the expected frame, i.e. the case's expected results or,
-            when there are none, the roadrunner simulation of the original model.
-        settings: settings of the case (variables and tolerances).
-
-    Returns:
-        True when at least one settings variable present in `expected` moves,
-        between the minimum and maximum of its finite values, by more than
-        `absolute + relative * max(|value|)`.
-    """
-    for variable in settings.variables:
-        if variable not in expected.columns:
-            continue
-        values = expected[variable].to_numpy(dtype=float)
-        values = values[np.isfinite(values)]
-        if values.size == 0:
-            continue
-        tolerance = settings.absolute + settings.relative * float(np.max(np.abs(values)))
-        if float(np.max(values)) - float(np.min(values)) > tolerance:
-            return True
-    return False
-
-
-def species_quantities(model: libsbml.Model) -> dict[str, tuple[bool, str]]:
-    """Quantity of the species variables of a converted model.
-
-    Args:
-        model: the original SBML model.
-
-    Returns:
-        Species id to `(has only substance units, compartment id)`: the
-        converted variable is an amount when the flag is set, else a
-        concentration.
-    """
-    return {
-        species.getId(): (
-            bool(species.getHasOnlySubstanceUnits()),
-            species.getCompartment(),
-        )
-        for species in model.getListOfSpecies()
-    }
-
-
 def requested_frame(
     df: pd.DataFrame, quantities: dict[str, tuple[bool, str]], settings: Settings
 ) -> pd.DataFrame:
@@ -170,7 +119,8 @@ def requested_frame(
     Args:
         df: timecourse of a converted model (every variable a column,
             including the compartments).
-        quantities: result of `species_quantities`.
+        quantities: species id to `(has only substance units, compartment id)`; the
+            species variable is an amount when the flag is set, else a concentration.
         settings: settings of the case.
 
     Returns:

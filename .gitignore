@@ -10,20 +10,28 @@ __pycache__/
 # pages generated from the walk-through notebooks by docs/walkthroughs.sh
 docs/content/sbml2jax/walkthrough.md
 docs/content/sbml2jax/walkthrough_files/
-docs/content/models/walkthrough-mechanistic-ode.md
-docs/content/models/walkthrough-mechanistic-ode_files/
-docs/content/models/walkthrough-simple-nn-surrogate.md
-docs/content/models/walkthrough-simple-nn-surrogate_files/
-docs/content/models/walkthrough-neural-ode-surrogate.md
-docs/content/models/walkthrough-neural-ode-surrogate_files/
-docs/content/models/walkthrough-latent-ode-surrogate.md
-docs/content/models/walkthrough-latent-ode-surrogate_files/
+docs/content/models/walkthrough-a-mechanistic.md
+docs/content/models/walkthrough-a-mechanistic_files/
+docs/content/models/walkthrough-b-simple-nn.md
+docs/content/models/walkthrough-b-simple-nn_files/
+docs/content/models/walkthrough-c-spline.md
+docs/content/models/walkthrough-c-spline_files/
+docs/content/models/walkthrough-d-neural-ode.md
+docs/content/models/walkthrough-d-neural-ode_files/
+docs/content/models/walkthrough-e-latent-ode.md
+docs/content/models/walkthrough-e-latent-ode_files/
+docs/content/models/walkthrough-model-comparison.md
+docs/content/models/walkthrough-model-comparison_files/
 
-# local skills of Claude Code, not part of the repository
-/.claude/skills/
+# local configuration of Claude Code (skills, agents, settings), not part of
+# the repository
+/.claude/
 
 # everything which is not part of the repository: the status reports for the
 # supervisor (local/reports/), the personal documentation of the thesis
 # (local/thesis-docs/), local copies of model repositories (local/models/) and
 # local helpers such as serving the documentation (local/tools/)
 /local/
+
+# generated reports of the summary of a variant (hybridode.reporting)
+/hybridode/.reports/

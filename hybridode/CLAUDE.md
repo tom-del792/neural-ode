@@ -1,189 +1,79 @@
 # CLAUDE.md
 
-This file provides guidance when working with code in this repository.
+Guidance for working with the `hybridode` package.
 
 ## Project
 
-`hybridode` puts neural networks into mechanistic PK/PD models: work package 2 of
-the M.Sc. thesis "Hybrid neural-network ODE models for PK/PD" (supervisor
-Matthias König). The mechanistic model comes from `sbml2jax`, imported as a
-package; this module adds data generation, networks and training. The five
-variants (A SimpleNN-Surrogate, B1 NeuralODE-Surrogate, B2 LatentODE-Surrogate,
-C pharmacodynamics, D parts of the ODE system, E coupled networks) are described
-in `docs/content/models/` at the repository root, one page per model, with
-`docs/content/models/index.md` as the overview and `docs/content/roadmap.md` as
-the plan. The long working version with the open decisions is
-`local/thesis-docs/models.md`, which is not part of the repository.
-Python >= 3.11 (3.11 for Colab; `.python-version` is 3.13, CI tests 3.13 and 3.14), packaged
-with hatchling (version in `src/hybridode/__init__.py`), environment pinned by
-`uv.lock`. Runtime dependencies: `sbml2jax`, `jax`, `numpy`, `equinox` (networks
-and models as one pytree), `optax` (optimizers), `diffrax` (ODEs with a network
-as the right-hand side).
+`hybridode` integrates neural networks into mechanistic PK/PD ODE models (M.Sc. thesis *Hybrid Neural-Network ODE Models for PK/PD*, supervisor Matthias König). It is a self-contained package inside the `matthiaskoenig/neural-ode` monorepo (own `pyproject.toml`, `uv.lock`, `tests/`).
 
-## Repository
-
-`hybridode` is a module of the monorepo `matthiaskoenig/neural-ode`; this
-directory is a self-contained package (own `pyproject.toml`, `uv.lock`,
-tests). `sbml2jax` is a path dependency on `../sbml2jax` (`[tool.uv.sources]`);
-never import files of it directly. Run all commands below from `hybridode/`. CI:
-`.github/workflows/hybridode.yml` at the repository root
-(`working-directory: hybridode`, runs on changes under `hybridode/` or `sbml2jax/`);
-pre-commit: `.pre-commit-config.yaml` at the root.
+- **Dependencies:** Imports `sbml2jax` as a path dependency (`../sbml2jax` via `[tool.uv.sources]`); never import files from `../sbml2jax` directly.
+- **Stack:** Python >= 3.11 (`.python-version` 3.13; CI tests 3.13 & 3.14), `hatchling`, `uv`, `jax`, `numpy`, `equinox`, `optax`, `diffrax`, `scipy`.
+- **Methodology docs:** The published pages live in `../docs/content/models/`.
 
 ## Commands
+
+Run all commands from `hybridode/`:
 
 ```bash
 uv sync --extra dev
 uv run pre-commit install
 
-uv run pytest          # unit tests (pytest-xdist, one worker per core, at most four)
+uv run pytest          # unit tests (pytest-xdist; uses temp HYBRIDODE_RUNS fixture)
 tox r -e ruff          # lint and format check
 
-uv run hybridode generate configs/data/absorption.toml                      # simulate the panel of the data
-uv run hybridode train configs/data/apixaban.toml configs/networks/mlp_64x3_nll.toml # generate if missing, train, evaluate
-uv run hybridode evaluate <run directory>                  # metrics and figures from saved weights
-uv run python examples/simple_nn_surrogate.py configs/data/apixaban.toml configs/networks/mlp_64x3_nll.toml ../docs/content/images/simple-nn-surrogate-fits.png
+uv run hybridode generate configs/absorption.toml
+uv run hybridode train configs/apixaban.toml configs/network.toml --variant b_simple_nn
+uv run hybridode evaluate <run-directory>
 ```
 
-## Structure
+## Conventions
 
-- `configs/`: a run is two TOML files, read by `src/hybridode/config.py`:
-  `configs/data/` (`DataConfig`, `read_data_config`: SBML model, times, dose,
-  covariates, observables with noise, population, seed; `times` is a list or
-  `{ start, stop, step }`; the dataset hash
-  depends on it only) and `configs/networks/` (`LearningConfig`,
-  `read_learning_config`: `[network]` and `[training]`, with the options
-  `loss` (`nll` default, `mse`), `weight_decay` (AdamW on the weight matrices,
-  0 default), `basis_functions` of `grid_interpol` (12 default), `seed` (default the seed of the data),
-  and for the variants which solve an ODE `time_input`, `rtol`, `atol`, `max_steps`
-  and `latent_size` of B2 (8 default) in `[network]` and `horizons` in `[training]`).
-  A network file never names a variant: it describes the network and its training
-  only, and the same file serves every variant, which is what makes the variants
-  comparable. `networks/mlp_64x3_nll.toml` is the reference; a sibling names in its file name
-  how it differs from it, and its header says so as the first thing:
+- **Package dependency direction:** Strictly acyclic, five packages (`tests/test_architecture.py` checks it): `data/` has no internal imports; `setup/` imports `data/` (inside it `config` before `blocks` before `variants` before `io`); `tuning/` and `evaluation/` import `setup/` and `data/` (never each other); `reporting/` imports all of them and is imported by none. `tuning/`, `evaluation/` and `reporting/` never name a variant: they read the `VariantSpec` of `setup/variants/` (role, `trained`, `uses_solver`, `can_extrapolate`, `diagnostics`). Do **not** rename `data/`, `setup/`, `tuning/`, `evaluation/`, `reporting/` to match the six workflow steps.
+- **Tests:** `tests/` has the folders of `src/hybridode/`; every variant has one file `tests/setup/variants/test_<variant_id>.py`. Only `test_architecture.py` (checks this), `test_cli.py` and `test_walkthrough.py` lie at the top; shared fixtures come from `tests/conftest.py`.
+- **No substance-specific code:** Model files, species/parameter IDs, doses, units, and covariates belong exclusively in `configs/`. Tests run on the compact `absorption` model (`configs/absorption.toml`, `configs/network.toml`) to catch hidden assumptions; the Lotka-Volterra bench (`configs/lotka_volterra.toml`) is the second small case.
+- **Configuration boundaries:** The six files of `configs/` are flat. `absorption.toml`, `lotka_volterra.toml` and `apixaban.toml` own the data of one system: the data regime (`regime = "noise_free"` or `"noisy"`), the initial values `[initial]` ($u_0$) and parameters `[parameters]` ($p$) with their distributions, `vary_parameters` (whether the parameters differ between the patients as known inputs, or keep their value in the model and are fitted by A), `[split]` (60/20/20 `train`/`valid`/`test`), `[numerics]` (ODE solver tolerances), the fit (`[fit]`) and, for apixaban, the clinical studies (`[studies]`); every quantity which belongs to one system goes there and nowhere else. `network.toml` is the neutral start of every network (architecture and training only; it never names a variant and has no solver tolerances or `time_input`); `tuning.toml` has the four rounds of the tuning protocol as sections `01_numerics` to `04_capacity` (their search spaces, roles and budgets), and `evaluation.toml` is the evaluation protocol (seeds, measures, checks, thresholds of the claims), read by `evaluation/protocol.py`.
+- **JAX & numerics:** Compile simulations with `jax.jit` and batch with `jax.vmap` over subjects/doses (concrete output times). Autonomous ODE vector fields (`A, D, E, G, I`) never take explicit time $t$ as an input. `diffrax` is encapsulated in `setup/blocks/ode.py`.
+- **Scientific guardrails:** Fixed random seeds everywhere; hybrid models (**F–I**) start identically from the mechanistic baseline (zero-initialized final layer, guarded by unit tests); the `test` split is touched exclusively in `evaluation/`; metrics and figures always cover the full observable vector; reduced-budget runs are demonstrations and never enter cross-variant comparisons.
+- **Walkthrough notebooks:** Every variant notebook (`notebooks/walkthrough_<variant_id>.ipynb`) follows the six workflow headings below, places its parameter groups in its `parameters`-tagged cell: six for B to E and the model comparison (model, data, split, numerics, the budget of the tuning rounds, display; the evaluation protocol is one file and not chosen), a seventh for A, whose group on the evaluation is a comment on its tables, and must stay synchronized with `tests/test_walkthrough.py`, which checks every notebook without running it (outputs, parameters, headings, syntax, names of the package) and runs them only with `HYBRIDODE_WALKTHROUGHS=1`.
 
-  | file | data | width x depth | Adam / L-BFGS | loss |
-  | --- | --- | --- | --- | --- |
-  | `mlp_64x3_nll.toml` | `apixaban` | 64 x 3 | 4000 / 300 | `nll` |
-  | `mlp_64x3_mse.toml` | `apixaban` | 64 x 3 | 4000 / 300 | `mse` |
-  | `mlp_32x2_nll.toml` | `absorption` | 32 x 2 | 1500 / 100 | `nll` |
+## Git
 
-  `data/absorption.toml` with `networks/mlp_32x2_nll.toml` is the small test
-  model (`docs/content/examples/absorption.xml`), on which the tests and the
-  walk-throughs run; `data/apixaban.toml` with `networks/mlp_64x3_nll.toml` the
-  SimpleNN-Surrogate of the documentation. The file name is part of the run
-  directory (`<data>/<network>/...`), so renaming one makes earlier runs harder to
-  find.
-  `configs/studies/` (`StudiesConfig`, `read_studies_config` in `data/studies.py`)
-  describes a dataset of clinical studies in a local copy of a model repository.
-- `src/hybridode/mlcore/`: the generic building blocks, the lower layer of the module.
-  `mlp.py` (`mlp`, `ACTIVATIONS`), `scaling.py` (`Scaler`, numpy constants which are
-  saved but not trained), `loss.py` (`gaussian_nll`, `ErrorModel`,
-  `mean_squared_error`), `fit.py` (`FitSettings`, `fit`, `is_trainable`),
-  `checkpoint.py` (`save_weights`, `load_weights`), `ode.py` (`integrate`: solves
-  `dy/dt = field(t, y, args)` with diffrax `Tsit5` and an adaptive step size,
-  differentiable and traceable, so a network can be the right-hand side; the only
-  place of the module which knows diffrax). Nothing here knows a mechanistic model,
-  a substance or a panel of patients, and nothing here imports from the rest of
-  `hybridode`; `src/hybridode/mlcore/.ruff.toml` enforces that with `TID251`. Its tests
-  are `tests/test_mlcore_nn.py`, `test_mlcore_ode.py` and `test_mlcore_training.py`, small
-  regression problems which need neither a model nor a network connection.
-- `src/hybridode/data/`: `population.py` (sampling), `simulate.py` (batched panel,
-  noise), `dataset.py` (`Panel`, split by patient), `io.py` (the panel file;
-  `dataset()` loads or generates it), `studies.py` (`load_studies`: measurements of
-  studies with the conditions of their treatment groups, from a local copy of the
-  model repository which `HYBRIDODE_STUDIES` points at; never in this repository).
-- `src/hybridode/nn/simple_nn.py`: `SimpleNN`, built from `mlcore.mlp` and
-  `mlcore.scaling`, with three output forms (`config.OUTPUT_FORMS`) and the same
-  hidden layers: `pointwise` (default; time, dose and covariates to the
-  observables at that time) and `grid` (dose and covariates to the observables
-  at all sampling times of the data; `predict` raises for other times, also
-  under `jax.jit`; between the times nothing is predicted, figures mark the
-  values and join them linearly) and `grid_interpol` (dose and covariates to the
-  coefficients of `basis_functions` cubic B-splines per observable, knots equally
-  spaced in `log1p(t / time_step)`; smooth, any time within the sampling times,
-  an error outside). Outputs are scaled per observable in all forms.
-  The form is a switch, not part of the network file: `--output` of
-  `hybridode train`, `OUTPUT` in the walk-through, `output` in `run.json`
-  (runs without it are `pointwise`). The generic parts (networks, scaling, losses, `fit`,
-  checkpoints) are in `src/hybridode/mlcore/`; change them there.
-- `src/hybridode/nn/neural_ode.py`: `NeuralODE` of variant B1, the same `mlcore.mlp`
-  as the right-hand side `do/dt = f(o, x)` of the observables, solved with
-  `mlcore.ode.integrate`. The ODE runs in a
-  scaled time `tau` on standardized observables; the initial value is the mean of the
-  training measurements at the first time and is not trained (a numpy array, so `fit`
-  leaves it alone); `predict` takes any time from the first sampling time on.
-- `src/hybridode/nn/latent_ode.py`: `LatentODE` of variant B2, three networks from the same
-  `mlcore.mlp` on a latent state of `latent_size` components: an encoder for its initial
-  value from the inputs of the patient, the right-hand side `dz/dtau = f(z, x, tau)`, and a
-  decoder to the standardized observables. Scaled time, scaling and `predict` are those of
-  `NeuralODE`. All three networks get the `width` and `depth` of the network file, so the
-  same file serves A, B1 and B2; `latent_size` says what the state carries, not how large
-  the networks are (for apixaban it changes the parameter count by 11 percent between 4 and
-  16, because the hidden layers dominate). The last decoder layer starts at `DECODER_SCALE`
-  (0.01) times its weights, so the first curves are flat. Not zero, which would make the
-  prediction independent of the latent state and cut the gradient to the encoder and the
-  right-hand side in the first step.
-- `src/hybridode/training/`: `train.py` (a run), `load.py` (the model of a run),
-  `loss.py`, `seeds.py`.
-- `src/hybridode/evaluation/`: `evaluate.py` (metrics and figures of a run),
-  `metrics.py`, `plots.py`.
-- `src/hybridode/variants/`: the model of each variant and `build`, which dispatches
-  on the variant (`config.VARIANTS`): `simple_nn_surrogate.py` (`SimpleNNSurrogate`),
-  `neural_ode_surrogate.py` (`NeuralODESurrogate`) and `latent_ode_surrogate.py`
-  (`LatentODESurrogate`). The hybrid models come here.
-  The variant is a switch like the output form: `--variant` of `hybridode train`,
-  `VARIANT` in the walk-through, `variant` in `run.json` (runs without it are
-  `simple_nn`). `training/train.py` runs the variants which solve an ODE on growing
-  fractions of the sampling times (`horizons`, the time axis is cut), L-BFGS only on
-  the last stage.
-- `src/hybridode/runs.py`: `HYBRIDODE_RUNS`, dataset files by hash, run directories
-  `<data>/<network>/<output form or variant>/<time>-<commit>` with `data.toml`,
-  `network.toml` and `run.json`. `cli.py`: the command `hybridode`.
-- `notebooks/walkthrough_simple_nn_surrogate.ipynb`: the SimpleNN-Surrogate of one run (`DATA` and
-  `NETWORK` and `OUTPUT` in its cell tagged `parameters`, default `absorption`
-  with `mlp_32x2_nll`, `pointwise`) step by step, with the code (`inspect.getsource`) and the result
-  of each step. Nothing in it is specific to the data. It is the only source of
-  the documentation page (`docs/walkthroughs.sh` executes it with the default);
-  `tests/test_walkthrough.py` runs it for the pairs of `tests/conftest.py`
-  (`WALKTHROUGHS`: both pairs `pointwise`, the small one also `grid` and `grid_interpol`). Committed without outputs.
-  A change of an interface it uses updates the notebook. A later variant gets
-  its own `walkthrough_<variant>.ipynb`.
-- `notebooks/walkthrough_neural_ode_surrogate.ipynb`: the same for variant B1
-  (`DATA`, `NETWORK`, `VARIANT`, default `absorption` with `mlp_32x2_nll`), with the
-  right-hand side, the initial value, the solver and the training with growing
-  horizons.
-- `notebooks/walkthrough_latent_ode_surrogate.ipynb`: the same for variant B2
-  (`DATA`, `NETWORK`, `VARIANT`, default `absorption` with
-  `mlp_32x2_nll`), with the three networks, the learned initial value of the latent
-  state, the small start of the decoder, the latent trajectory next to the decoded
-  observables, and the training with growing horizons.
-- `notebooks/walkthrough_mechanistic_ode.ipynb`: the mechanistic model as the baseline
-  (`DATA`, `OBSERVABLE`, `STUDY_LIMIT`, `SCAN_POINTS`): one patient, the states behind the
-  observables, the treatment groups of the studies against their measurements, dose dependence,
-  covariate scans, sensitivities with `jax.grad`, and the time per simulated patient as the
-  reference of the speed comparison. Its section on the studies skips itself where the local
-  copy of the data is missing, the rest runs anyway.
-- `notebooks/walkthrough_dataloading.ipynb`: the study data of `configs/studies/` before any
-  model is fitted (`CASE`, `OBSERVABLE`): coverage per study and observable, the
-  conditions of the treatment groups next to the ranges of the simulated panel, the
-  time courses, data quality, the measurements against the predictions of the
-  authors, and one group simulated with `sbml2jax`. It needs the local copy of the
-  data, so its test skips where there is none.
-- Tests write to a temporary `HYBRIDODE_RUNS` (autouse fixture in `tests/conftest.py`).
+- **Fork workflow:** Development runs on a personal fork (`origin`) of `matthiaskoenig/neural-ode`; keep branches synced with `upstream` and never push directly to `upstream`.
+- **Never commit generated artifacts:** Datasets, weights, logs, run figures, and reports go under `HYBRIDODE_RUNS` or `hybridode/.reports/` (gitignored). Only documentation figures belong in `../docs/content/images/`.
+- **Notebooks:** Always commit walkthrough notebooks **without cell outputs** (`../docs/walkthroughs.sh` writes their text and code as pages of the docs site and executes nothing).
+- **CI:** `.github/workflows/hybridode.yml` runs from `working-directory: hybridode` on changes under `hybridode/`, the package of `sbml2jax/` or the example models. Pre-commit config is `.pre-commit-config.yaml` at the repo root.
 
-## Principles
+## Repo Overview
 
-- No substance-specific code: model files, species and parameter ids, doses,
-  units and covariates live in configuration. A second, small test model runs
-  through the same code in the tests to catch hidden assumptions.
-- Simulations are compiled with `jax.jit` and batched with `jax.vmap` over
-  subjects and doses; output times are concrete (see
-  `docs/content/sbml2jax/simulation.md`).
-- Fixed random seeds; every result is regenerated by a script in the
-  repository.
-- Generated files (datasets, weights, logs, figures of runs) are never
-  committed; they go below `HYBRIDODE_RUNS`. Only figures of the documentation
-  are committed, in `docs/content/images/`.
-- Every hybrid model equals the mechanistic model at initialization (last
-  network layer zero), checked by a test.
+### Model Variants (A–I)
+
+| Variant | ID (`setup.config`) | Class & summary | Status |
+| :--- | :--- | :--- | :--- |
+| **A** | `a_mechanistic` | Mechanistic reference, simulated forward with its known parameters (no network; optional calibration via `tuning/fitting/` with `--fit`) | Implemented |
+| **B** | `b_simple_nn` | SimpleNN-Proxy: direct MLP, pointwise $(t, u_0, p) \mapsto u(t)$ | Implemented |
+| **C** | `c_spline` | Spline-Proxy: direct MLP predicting cubic B-spline coefficients | Implemented |
+| **D** | `d_neural_ode` | NeuralODE-Proxy: autonomous Neural ODE on observables/states | Implemented |
+| **E** | `e_latent_ode` | LatentODE-Proxy: autonomous Latent ODE with decoder (and encoder where needed) | Implemented |
+| **F** | — | Algebraic equation proxy (mechanistic PK + neural PD readout) | Planned |
+| **G** | — | Differential equation proxy, UDE (solver-based hybrid ODE) | Planned |
+| **H** | — | Differential equation proxy, inverse PINN (solver-free training) | Planned |
+| **I** | — | Hybrid with multiple coupled networks (solver-based) | Planned |
+
+### Unified Six-Step Workflow
+
+Every variant and walkthrough notebook follows the same six steps:
+
+`1. Configuration` → `2. Model Setup` → `3. Model Data` → `4. Model Tuning` → `5. Model Evaluation` → `6. Report`
+
+Step 4 keeps class-specific sub-steps: the heading is **Model tuning: fitting and validation** for Variant **A** (`tuning/fitting/`) and **Model tuning: training, validation, and selection** for Variants **B–I** (`tuning/`): one training run shown once, then the rounds of the tuning (the sections `01_numerics` to `04_capacity` of `configs/tuning.toml`, B and C without the numerics round), each a study of trials which starts from the setting of the round before it (`tuning/rounds.py`). All variants share the same 60/20/20 split (`train`/`valid`/`test`) across three data regimes (noise-free Synthetic Data, noisy / partially observed Synthetic Data, Clinical Study Data). The walk-through of each variant notebook is self-contained and does not refer to the notebook of another variant; the switch `VARY_PARAMETERS` is offered by the notebooks of B to E and of the model comparison, not by A.
+
+### Directory Layout
+
+- `configs/`: the flat TOML files: one data file per system (`absorption`, `lotka_volterra`, `apixaban`), `network.toml`, `tuning.toml` (the rounds `01_numerics` to `04_capacity`) and `evaluation.toml`.
+- `src/hybridode/data/`: Data configs, population sampling, simulation, splits (`SyntheticData`, `FitData`), and clinical study loader (`HYBRIDODE_STUDIES`).
+- `src/hybridode/setup/`: `config` (the learning configuration), `blocks/` (building blocks: `mlp`, `scaling`, `error_model`, `ode`, `initial`, `weights`, `metrics`, `numerics`, `plotting`), `variants/` (one module per variant, `base.py` with `VariantSpec` and `TrainedModel`, the registry `REGISTRY` and `build`) and `io/` (the directory of a run, `checkpoint`, `load`).
+- `src/hybridode/tuning/`: Losses (`objective`), Adam/L-BFGS fitting (`fit`, `train`), diagnostics, the study layer (`space` with roles and cells, `study` with the lower envelope and the choice of the numerics, `rounds` with one round and the setting it hands on, `repeat`, `learning_curve`, `study_plots`, `record`) and `fitting/`: the differentiable fit of the mechanistic model of Variant **A** (`objective`, `optimize`, `stages`, `strategy`, `identifiability`, `recovery`, `run.py`).
+- `src/hybridode/evaluation/`: Test-split evaluation, the evaluation protocol (`protocol.py`), PK/PD & solver checks, information criteria (AIC/BIC), the recovery of the parameters, the deep ensemble, multi-seed summaries, 0.7.0 fit metrics and plots, and evaluation figures.
+- `src/hybridode/reporting/`: the Single-Variant Report with its five sections (`summary_report`, `evaluation_section`, `claims`, `text`), the Cross-Variant Comparison Report (`comparison`) and the PDF of either (`pdf`), each written into a folder of its own below `hybridode/.reports/`, named by time, variant (or `comparison`) and system; a report of fewer final runs than the protocol asks is a demonstration and never enters a comparison.
+- `notebooks/`: Per-variant walkthroughs (`walkthrough_<variant_id>.ipynb`), `walkthrough_model_comparison.ipynb` (every variant on one system, `DATA` chooses it), and `walkthrough_a_studydataexploration.ipynb` (the Clinical Study Data of A, which needs a local copy of the study data and is no page of the docs).
+- `tests/`: Unit tests and the static check of the notebooks (isolated via temporary `HYBRIDODE_RUNS`). They check the software on small budgets: at most 48 patients, trainings of at most 30 Adam steps (300 on the regression problem which proves the optimizer), finished runs as copies of the templates in `tests/conftest.py` (only the B template and one run of C train longer and have to learn the data), figures rendered only where a test looks at them (`drawn`, `real_figures`).

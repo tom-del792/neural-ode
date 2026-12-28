@@ -1,13 +1,14 @@
 name: sbml2jax
 
-# only changes of the sbml2jax module (or of this workflow) run its checks
+# only changes of the sbml2jax module, of the example models of the tests or of
+# this workflow run its checks
 on:
   push:
     branches: [develop, main]
-    paths: ["sbml2jax/**", ".github/workflows/sbml2jax.yml"]
+    paths: ["sbml2jax/**", "docs/content/examples/*.xml", ".github/workflows/sbml2jax.yml"]
   pull_request:
     branches: [develop, main]
-    paths: ["sbml2jax/**", ".github/workflows/sbml2jax.yml"]
+    paths: ["sbml2jax/**", "docs/content/examples/*.xml", ".github/workflows/sbml2jax.yml"]
   workflow_dispatch:
 
 permissions:
@@ -35,7 +36,7 @@ jobs:
 
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -58,18 +59,41 @@ jobs:
           prefix="$("$(uv python find --no-project ${{ matrix.python }})" -c 'import sys; print(sys.base_prefix)')"
           echo "LD_LIBRARY_PATH=${prefix}/lib" >> "$GITHUB_ENV"
         shell: bash
-      - name: Cache the SBML test suite
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/sbml2jax/sbml-test-suite
-          key: sbml-test-suite-3.5.0
       - name: Cache the pinned models
         # the key changes with the commits and checksums of the models
         uses: actions/cache@v4
         with:
           path: ~/.cache/sbml2jax/models
           key: pinned-models-${{ hashFiles('sbml2jax/examples/models/models.toml') }}
-      - name: Unit tests, the pinned models against roadrunner and the SBML test suite gate
-        env:
-          SBML2JAX_TESTSUITE: "1"
-        run: uvx --with tox-uv tox -e py${{ matrix.python }} -- --durations=15
+      - name: Unit tests and the pinned models against roadrunner
+        run: uvx --with tox-uv tox -e py${{ matrix.python }} -- -m "not testsuite" --durations=15
+
+  testsuite:
+    # 60 cases of the SBML test suite against the committed results. The gate starts a
+    # process per core itself, so it runs without the workers of pytest and in a job of
+    # its own, on the version of development
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: sbml2jax/uv.lock
+      - name: Put libpython on the library search path
+        # the extension of libroadrunner links against libpython3.X.so.1.0; the
+        # standalone interpreters of uv ship it but never load it, so without
+        # this the import of roadrunner fails (same fix as in sbml2cellml)
+        run: |
+          uv python install 3.13
+          prefix="$("$(uv python find --no-project 3.13)" -c 'import sys; print(sys.base_prefix)')"
+          echo "LD_LIBRARY_PATH=${prefix}/lib" >> "$GITHUB_ENV"
+        shell: bash
+      - name: Cache the SBML test suite
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/sbml2jax/sbml-test-suite
+          key: sbml-test-suite-3.5.0
+      - name: The SBML test suite gate
+        run: uvx --with tox-uv tox -e testsuite

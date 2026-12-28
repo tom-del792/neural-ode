@@ -1,14 +1,13 @@
-"""Figures of the SBML test suite for a status report.
+"""Figures of two runs of the SBML test suite.
 
 Compares two runs of the suite (results files written by `sbml2jax-testsuite
 run`) and draws a case with events, sbml2jax against the expected results.
 Run it from `sbml2jax/`:
 
     git show <ref>:sbml2jax/testsuite/results.json > before.json
-    uv run python examples/report_figures.py before.json testsuite/results.json <figures>
+    uv run python examples/report_figures.py before.json testsuite/results.json <output-dir>
 
-with `<figures>` the figure directory of a report, `../local/reports/<date>/figures`.
-The reports are local and never committed.
+The figures are written into `<output-dir>`.
 """
 
 import logging

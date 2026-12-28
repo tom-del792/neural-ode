@@ -1,0 +1,138 @@
+# The predator-prey model of Lotka and Volterra (docs/content/examples/lotka_volterra.xml),
+# the small complete test bench of the thesis: two states, known truth, a few seconds per run.
+# The same code as `apixaban.toml`, no download.
+#
+# The data of the case: M = 512 trajectories over [0, 20] at 81
+# times. Both initial values vary between the trajectories. Both states are observed, so `observed =
+# "projected"` is the same as `full`. `regime` chooses `noise_free` (no noise) or `noisy` (additive noise,
+# a = 0.10 as in the paper which introduces the case, npj Systems Biology and Applications 10:139); the
+# time is dimensionless. `vary_parameters` chooses what the four rates are: `false` keeps them at their value
+# in the model, the same for every trajectory, used directly for reference simulation; `true` samples
+# them from their distribution as known inputs of every model.
+
+name = "lotka_volterra"
+seed = 0
+regime = "noisy"  # noise_free, noisy or studies
+observed = "full"  # full or projected
+vary_parameters = false  # whether the parameters differ between the trajectories (known inputs), or stay fixed
+
+[model]
+path = "../../docs/content/examples/lotka_volterra.xml"  # relative to this file
+
+[simulation]
+solver = "tsit5"
+times = { start = 0, stop = 20, step = 0.25 }  # 81 sampling times to resolve several cycles
+batch_size = 64
+
+# Prediction tolerances apply to A and trained ODEs. Generation uses independent
+# settings under [simulation] (default rtol 1e-8, atol 1e-10).
+[numerics]
+mechanistic_solver = "tsit5"
+rtol = 1e-6  # relative tolerance of the solver
+atol = 1e-8  # absolute tolerance of the solver
+max_steps = 4096  # solver steps of one curve
+
+[initial.y1]  # prey, initial value
+distribution = "uniform"
+low = 0.2
+high = 5.0
+
+[initial.y2]  # predator, initial value
+distribution = "uniform"
+low = 0.2
+high = 5.0
+
+# The global parameters `p_model` with the bounds of their fit and, if `vary_parameters = true`, the distribution
+# from which they are sampled. One stage: the four rates are fitted together.
+[parameters.alpha]  # prey birth rate (reference 1.3)
+distribution = "uniform"
+low = 0.5
+high = 2.5
+lower = 0.2  # the bounds and the first start of the fit of the mechanistic model
+upper = 5.0
+start = 2.0
+
+[parameters.beta]  # predation rate coefficient (reference 0.9)
+distribution = "uniform"
+low = 0.4
+high = 1.8
+lower = 0.2  # the bounds and the first start of the fit of the mechanistic model
+upper = 5.0
+start = 2.0
+
+[parameters.gamma]  # predator reproduction rate from predation (reference 0.8)
+distribution = "uniform"
+low = 0.3
+high = 1.6
+lower = 0.2  # the bounds and the first start of the fit of the mechanistic model
+upper = 5.0
+start = 2.0
+
+[parameters.delta]  # predator mortality rate (reference 1.8)
+distribution = "uniform"
+low = 0.8
+high = 3.0
+lower = 0.2  # the bounds and the first start of the fit of the mechanistic model
+upper = 5.0
+start = 2.0
+
+# the noise of the paper is normal with a standard deviation of 5 % of the range of a time series,
+# which is about 0.1 here
+[observables.y1]
+role = "state"
+proportional = 0.0
+additive = 0.1
+
+[observables.y2]
+role = "state"
+proportional = 0.0
+additive = 0.1
+
+[population]
+n_subjects = 512
+missing_fraction = 0.0
+
+# The split of the patients into the parts of every model (`train`, `valid`, `test`), the same for the
+# mechanistic model and the networks: they are fitted and trained on the same patients and measured on the same
+# test patients. The model is fitted or trained on `train`, its setting is chosen on `valid`, and only the final
+# evaluation uses `test`. The scaling of a network is fitted on `train` only.
+[split]
+validation_fraction = 0.2  # of the patients: the setting of the model is chosen on them
+test_fraction = 0.2  # of the patients: only the final evaluation uses them
+seed = 0  # of the random split by patient
+
+# the strategy of the fit of the mechanistic model: all four rates against all curves at once
+[fit]
+strategy = "global"
+
+# What the shape of a curve is measured by: `oscillation` (the cycles of a periodic system) instead of the
+# PK endpoints, the pair of observables whose cycles are paired for the phase lag (the leading one first),
+# and the conserved quantity of the system, as the sum of its terms. The code states none of it: every
+# coefficient is a number or the name of a parameter or covariate of this file.
+[evaluation]
+curve_metrics = "oscillation"
+cycle_pair = ["y1", "y2"]  # prey leads, predator follows
+
+# V = gamma*y1 - delta*ln(y1) + beta*y2 - alpha*ln(y2), constant along every exact orbit
+[evaluation.invariant]
+name = "V"
+
+[[evaluation.invariant.terms]]
+observable = "y1"
+coefficient = "gamma"
+
+[[evaluation.invariant.terms]]
+observable = "y1"
+coefficient = "delta"
+transform = "log"
+weight = -1.0
+
+[[evaluation.invariant.terms]]
+observable = "y2"
+coefficient = "beta"
+
+[[evaluation.invariant.terms]]
+observable = "y2"
+coefficient = "alpha"
+transform = "log"
+weight = -1.0

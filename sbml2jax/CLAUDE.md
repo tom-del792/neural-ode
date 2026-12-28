@@ -106,7 +106,9 @@ The pipeline is `sbml.read_document` -> `analysis.analyse` -> `codegen.generate`
   w.r.t. all inputs. `simulate(ts, segments, settings)` solves with diffrax
   (`Kvaerno5` with the `Chord` root finder, `PIDController` with `dtmax` the
   spacing of the output times); a `Segment` restarts the integration with
-  changes of states or constants (dosing). Output times, segment ends and
+  changes of states or constants (dosing). `simulate_states` returns the
+  states (the ODE state vector in the order of `STATES`) and the constants at
+  the output times, from which `simulate` computes `module.outputs`. Output times, segment ends and
   changes may be traced (masks with `jnp.where`, `SaveAt(ts=clip(ts, ...))`),
   only their number is static. Without events the steps end at the output
   times (`step_ts`). With events: an event engine in `equinox.internal`
@@ -139,15 +141,15 @@ The pipeline is `sbml.read_document` -> `analysis.analyse` -> `codegen.generate`
   function of `examples/verify_model.py`) and, for a test suite case, with
   its expected results (the functions of `testsuite/runner.py` and
   `compare.py`). Nothing in it is specific to a model. It is the only source
-  of the documentation page (`docs/walkthroughs.sh` executes it with the
-  default); `tests/test_walkthrough.py` runs it for every model of
-  `models.toml` and two test suite cases. Committed without outputs; a change
-  of an interface it uses updates it.
+  of the documentation page (`docs/walkthroughs.sh` writes its text and
+  code, nothing is executed). Committed without outputs; a change of an
+  interface it uses updates it: `tests/test_walkthrough.py` checks every
+  notebook without running it (outputs, parameters, syntax, names of the
+  package) and runs them only with `SBML2JAX_WALKTHROUGHS=1`.
 - `notebooks/walkthrough_testsuite.ipynb`: runs the SBML test suite locally
   (`CASES`, `PROCESSES`, `RESULTS`, `REPORT` in its cell tagged `parameters`)
   and writes `testsuite/results.json` and `docs/testsuite.md`, as
-  `sbml2jax-testsuite run` does; `tests/test_walkthrough.py` runs it for two
-  cases into a temporary directory.
+  `sbml2jax-testsuite run` does.
 - `testsuite/`: `sbml2jax-testsuite run|report`. `cases.py` and `compare.py`
   are adapted from sbml2cellml (download of the suite 3.5.0 into
   `~/.cache/sbml2jax`, settings, `|value - expected| <= absolute + relative *

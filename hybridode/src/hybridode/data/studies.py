@@ -1,7 +1,8 @@
 """Measurements of studies and the conditions of their groups, from files of a model repository.
 
 A study measures groups of subjects (groups) which got a dose under given
-conditions. The loader joins two kinds of files, described in `configs/studies/`:
+conditions. The loader joins two kinds of files, described by the table `[studies]` of the data file of the
+case (`configs/apixaban.toml`, read for `regime = "studies"`):
 
 - a table of measurements (one row per point: series, time, value, standard
   deviation, number of subjects, metadata), already in the units of the model;
@@ -25,7 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
-from hybridode.config import ConfigError
+from hybridode.data.config import ConfigError
 
 #: environment variable which replaces `root` of the configuration
 STUDIES_ENV = "HYBRIDODE_STUDIES"
@@ -62,6 +63,8 @@ class StudiesConfig:
         metadata: Further columns which are kept as they are.
         units: Unit of the model for the ids whose unit in the simulation files differs.
         groups: Group of a series where its name does not tell: study, then series.
+        stratify_by: Columns whose values are the conditions of a study, by which the split of the studies
+            into three parts is stratified (`data.study_split`); none is a random split by study.
     """
 
     name: str
@@ -72,6 +75,7 @@ class StudiesConfig:
     metadata: tuple[str, ...]
     units: dict[str, str]
     groups: dict[str, dict[str, str]]
+    stratify_by: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -164,17 +168,20 @@ class StudyData:
 
 
 def read_studies_config(path: Path) -> StudiesConfig:
-    """Reads a configuration of `configs/studies/`.
+    """Reads the table `[studies]` of a data file of `configs/`.
 
-    A relative `root` is relative to the configuration file; the environment
-    variable `HYBRIDODE_STUDIES` replaces it.
+    A relative `root` is relative to the data file; the environment variable `HYBRIDODE_STUDIES` replaces
+    it. Nothing is read from `root` here: the directory is checked when the studies are loaded.
 
     Raises:
-        ConfigError: A key is missing or a column role is unknown.
+        ConfigError: The file has no table `[studies]`, a key is missing or a column role is unknown.
     """
     path = Path(path)
     with path.open("rb") as file:
-        raw = tomllib.load(file)
+        data = tomllib.load(file)
+    if "studies" not in data:
+        raise ConfigError(f"{path}: the data file has no [studies] table")
+    raw = data["studies"]
     try:
         source, columns = raw["source"], dict(raw["columns"])
         roles = {role: columns.pop(role) for role in COLUMN_ROLES}
@@ -190,7 +197,7 @@ def read_studies_config(path: Path) -> StudiesConfig:
     if not root.is_absolute():
         root = (path.parent / root).resolve()
     return StudiesConfig(
-        name=raw.get("name", path.stem),
+        name=str(data.get("name", path.stem)),
         root=root,
         experiments=experiments,
         measurements=measurements,
@@ -198,6 +205,7 @@ def read_studies_config(path: Path) -> StudiesConfig:
         metadata=metadata,
         units=dict(raw.get("units", {})),
         groups={study: dict(series) for study, series in raw.get("groups", {}).items()},
+        stratify_by=tuple(raw.get("split", {}).get("stratify_by", ())),
     )
 
 
