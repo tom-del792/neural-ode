@@ -61,6 +61,11 @@ jobs:
       - name: Write the walk-through notebooks as pages
         # text and code only, nothing is executed; the pages are generated, not committed
         run: sh walkthroughs.sh
+      - name: Test the build scripts
+        run: uv run python -m unittest discover tests
+      - name: Write the pages of the methodology chapters
+        # the chapters are not in the repository, so these are placeholders
+        run: uv run python chapters.py
       - name: Build the documentation
         # --strict turns a broken link or a missing included file into a failure
         run: uv run zensical build --clean --strict

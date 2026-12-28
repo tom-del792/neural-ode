@@ -30,6 +30,18 @@ nav = [
   { "Home" = "index.md" },
   { "Roadmap" = "roadmap.md" },
   { "Installation" = "installation.md" },
+  # written by `chapters.py`: the chapters, or placeholders where they are missing
+  { "Methodology" = [
+    { "1. Introduction" = "methodology/01-introduction.md" },
+    { "2. Model setup" = "methodology/02-model_setup.md" },
+    { "3. Model data" = "methodology/03-model_data.md" },
+    { "4. Model tuning" = "methodology/04-model-tuning.md" },
+    { "5. Model evaluation" = "methodology/05-evaluation.md" },
+    { "6. Model report" = "methodology/06-report.md" },
+    { "7. Test concept" = "methodology/07-test-concept.md" },
+    { "8. SBML-to-JAX conversion" = "methodology/08-sbml2jax.md" },
+    { "Appendix A, apixaban equations" = "methodology/appendix_apixaban.md" },
+  ] },
   { "sbml2jax" = [
     "sbml2jax/index.md",
     { "Walk-through" = "sbml2jax/walkthrough.md" },

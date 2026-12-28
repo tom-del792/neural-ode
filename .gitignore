@@ -23,6 +23,9 @@ docs/content/models/walkthrough-e-latent-ode_files/
 docs/content/models/walkthrough-model-comparison.md
 docs/content/models/walkthrough-model-comparison_files/
 
+# the methodology chapters, or their placeholders, written by docs/chapters.py
+docs/content/methodology/
+
 # local configuration of Claude Code (skills, agents, settings), not part of
 # the repository
 /.claude/
