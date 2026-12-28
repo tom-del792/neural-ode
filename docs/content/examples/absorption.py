@@ -112,3 +112,6 @@ def outputs(t, y, c):
     absorption_rate = (ka * Agut)
     elimination = (CL * C)
     return jnp.array([Vplasma, ka, CL, Emax, EC50, E, absorption_rate, elimination, Agut, C, Aelim])
+
+METADATA = {'ka': ('Absorption rate', 'per_min'), 'CL': ('Clearance', 'litre_per_min'), 'Emax': ('Maximum effect', 'dimensionless'), 'EC50': ('Half-maximal concentration', 'mg_per_litre'), 'E': ('Pharmacodynamic effect', 'dimensionless'), 'Vplasma': ('Central plasma volume', 'litre'), 'Agut': ('Gut drug amount', 'mg'), 'C_amount': ('Plasma concentration', 'mg'), 'C': ('Plasma concentration', 'mg/litre'), 'Aelim': ('Eliminated drug amount', 'mg')}
+TIME_UNIT = 'minute'
