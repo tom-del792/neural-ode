@@ -1,6 +1,6 @@
 # E, LatentODE-Proxy
 
-Variant E keeps everything of [D](d-neural-ode.md) except the middle: the ODE no longer runs on the observables but on a latent state of its own. An encoder sets its start, or one trained vector where every trajectory starts alike, and a decoder reads the observables from it.
+Variant E keeps everything of [D](d-neural-ode.md) except the middle: the ODE no longer runs on the observables but on a latent state of its own. An encoder sets its start, or one trained vector where every trajectory starts alike, and a decoder reads the observables from it. All variants side by side are in the [overview](index.md#the-variants).
 
 | variant id | `e_latent_ode` |
 | --- | --- |
@@ -8,14 +8,6 @@ Variant E keeps everything of [D](d-neural-ode.md) except the middle: the ODE no
 | network | encoder $e_\phi$ (or a trained start $z_0$), right-hand side $f_\theta$ and decoder $d_\psi$ in place of the whole model |
 | output | the observables, read from the latent state |
 | ODE solver in the loss | yes |
-
-| | D, NeuralODE-Proxy | E, LatentODE-Proxy |
-| --- | --- | --- |
-| state of the ODE | the observables | a latent state of `latent_size` components |
-| networks | one, the right-hand side | three: encoder, right-hand side and decoder (a trained vector takes the place of the encoder where every trajectory has the same observed start) |
-| initial value | known: the initial value of the patient where it varies, else the mean of the training data at the first time | the encoder of $(u_0, p)$ where an observable has a varying initial value, else a trained vector; a residual in the loss holds the decoded start at the known initial value |
-| state has a meaning | yes | no |
-| quantities which are not observed | cannot be represented | can be carried by the state |
 
 ## The model
 

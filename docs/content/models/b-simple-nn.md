@@ -30,12 +30,7 @@ Every input is standardized on the training patients; positive inputs over a rat
 
 ### The same network as C
 
-B and [C](c-spline.md) are the same multilayer perceptron with the same hidden layers, loss, error model, training and metrics; only the first and the last layer differ in size.
-
-| | inputs of the network | outputs of the network |
-| --- | --- | --- |
-| B, `b_simple_nn` | time (linear and logarithmic), $u_0$, $p$ | the $K$ observables at that time |
-| C, `c_spline` | $u_0$, $p$ | $n_c$ spline coefficients per observable |
+B and [C](c-spline.md) are the same multilayer perceptron with the same hidden layers, loss, error model, training and metrics; only the first and the last layer differ in size: C does not read the time and gives the coefficients of a spline instead of values. All variants side by side are in the [overview](index.md#the-variants).
 
 ## On the three systems
 

@@ -19,17 +19,35 @@ The variants differ in **which of these parts a neural network replaces**. Nothi
 
 ## The variants
 
-| variant | the network replaces | network input | network output | kind | status |
+**Architecture and computation**
+
+| variant | family | state of the model | what the network does: inputs → outputs | ODE solver: training / prediction | status |
 | --- | --- | --- | --- | --- | --- |
-| [A, mechanistic reference](a-mechanistic.md) | nothing: the published ODE model, simulated with its known parameters; it generates the synthetic data and is the reference which B to E approximate | | | published ODE model | done |
-| [B, SimpleNN-Proxy, pointwise](b-simple-nn.md) | the whole ODE system and $h$ | $t$, $u_0$, $p$ | $y(t)$ at that time | data-driven proxy, pointwise | done |
-| [C, SimpleNN-Proxy, spline](c-spline.md) | the whole ODE system and $h$ | $u_0$, $p$ | $y$ as a spline over the time | data-driven proxy, spline | done |
-| [D, NeuralODE-Proxy](d-neural-ode.md) | the whole ODE system and $h$ | the observables as state, $p$ and the entries of $u_0$ which are no observable (the others are the start) | derivative of the observables | neural ODE | built, trained on the small model and on apixaban |
-| [E, LatentODE-Proxy](e-latent-ode.md) | the whole ODE system and $h$ | latent state, $p$ ($u_0$ sets the start) | derivative of the latent state | latent ODE | built, trained on the small model and on apixaban |
-| [F, algebraic equation proxy](f-algebraic.md) | the algebraic laws $h$ of derived quantities | the concentration | the effects | hybrid in the observation | planned |
-| [G, differential equation proxy, UDE](g-ude.md) | single rate terms | states or covariates | rate, or a factor of a rate | UDE, or hybrid in a parameter | planned |
-| [H, differential equation proxy, PINN](h-pinn.md) | the same term as G, trained without a solver | $t$, $u_0$, $p$ (state surrogate), as in G (term) | the state, and the term | inverse PINN | planned |
-| [I, coupled networks](i-coupled.md) | several terms at once | as in F and G | as in F and G | several networks in one model | planned |
+| [A, mechanistic reference](a-mechanistic.md) | mechanistic ODE | $u(t)$, all states | no network; the known $f$ and $h$ generate the synthetic data | no training / yes | done |
+| [B, SimpleNN-Proxy, pointwise](b-simple-nn.md) | direct surrogate | none, every time stands on its own | replaces the whole model: $t$, $t_\text{log}$, $u_0$, $p$ → $y(t)$ at that time | no / no | done |
+| [C, SimpleNN-Proxy, spline](c-spline.md) | direct surrogate | none, the whole curve at once | replaces the whole model: $u_0$, $p$ → $n_c$ spline coefficients per observable | no / no | done |
+| [D, NeuralODE-Proxy](d-neural-ode.md) | neural ODE | the observables $y(t)$ | replaces the whole right-hand side: $y$, $p$, hidden entries of $u_0$ → $\mathrm{d}y/\mathrm{d}\tau$ | yes / yes | done |
+| [E, LatentODE-Proxy](e-latent-ode.md) | neural ODE, latent | latent $z(t)$ with `latent_size` components | replaces the whole model by three networks: encoder $u_0$, $p$ → $z(0)$; right-hand side $z$, $p$ → $\mathrm{d}z/\mathrm{d}\tau$; decoder $z$ → $y$ | yes / yes | done |
+| [F, algebraic equation proxy](f-algebraic.md) | hybrid, algebraic law | $u(t)$, all states, mechanistic | corrects the law $h$: $C(t)$ → factor on the derived quantities $w(t)$ | no, $C(t)$ is simulated once beforehand / yes, for $C(t)$ | planned |
+| [G, differential equation proxy, UDE](g-ude.md) | hybrid, UDE | $u(t)$, all states | learns one term of $f$: states, $p$ → rate or its factor; or a parameter: $u_0$, $p$ → factor of $p_j$ | yes / yes | planned |
+| [H, differential equation proxy, PINN](h-pinn.md) | hybrid, inverse PINN | $u_\phi(t) \approx u(t)$ in the training, $u(t)$ after it | learns the term of G; a second network $t$, $u_0$, $p$ → $u_\phi(t)$ takes the place of the solver and is discarded | no / yes | planned |
+| [I, coupled networks](i-coupled.md) | hybrid, several networks | $u(t)$, all states | learns several terms at once, in $f$, $p$ and $h$, each as in F or G | yes / yes | planned |
+
+**Structural properties**
+
+| variant | start | hidden states, derived quantities $w(t)$ | times which can be asked for | conservation laws, meaning |
+| --- | --- | --- | --- | --- |
+| [A](a-mechanistic.md) | known $u_0$ | all states are simulated, $w = h(u)$ exactly | any from $t_0$ on, extrapolates with the equations | hold as in the model; states and parameters have a meaning |
+| [B](b-simple-nn.md) | $u_0$ is only an input | hidden states are left out; $w$ is an output like any other | any, but not reliable outside the sampled window | none; nothing to interpret |
+| [C](c-spline.md) | $u_0$ is only an input | as B | only from the first to the last sampling time | none, but smooth curves; nothing to interpret |
+| [D](d-neural-ode.md) | known: read from the inputs where it varies, else one fixed value from the training data; not trained | hidden states cannot be represented; $w$ gets a free rate equation | any from the start on, extrapolation not guaranteed | none; the state is the observables, the field is a black box |
+| [E](e-latent-ode.md) | learned: the encoder, or one trained $z_0$ where all start alike; the loss ties the decoded start to the known one | $z$ can carry hidden states; $w$ is a static function of $z$ | as D | none; $z$ has no meaning and is not unique |
+| [F](f-algebraic.md) | known $u_0$; starts as the mechanistic law | all states are simulated; $w$ is what is learned | as A; the law is only known in the measured range of $C$ | hold, $f$ is untouched; the learned law can be read off |
+| [G](g-ude.md) | known $u_0$; starts as the mechanistic model ¹ | all states are simulated, $w = h(u)$ | any from $t_0$ on; the term is only known where data reached | hold where a flux is corrected ¹; the learned term has a place and a meaning |
+| [H](h-pinn.md) | $u_0$ by a penalty, or exactly by construction; term as in G ¹ | hidden states of $u_\phi$ are held by the residual of the ODE alone | in the training its window; after it as G | only up to the residual in the training, after it as G; meaning as G |
+| [I](i-coupled.md) | as G ¹ | all states are simulated; $w$ can be learned too | as G | as G ¹; meaning only if the data separate the terms |
+
+¹ On Lotka-Volterra the networks of G to I replace the interaction terms instead of scaling them. There the model starts without an interaction, not as the mechanistic one, and the structure of the interaction guarantees nothing.
 
 One walk-through runs every variant on one system, side by side and on the same trunk, up to one report per variant and the comparison of all of them: the [comparison of the variants](walkthrough-model-comparison.md). Its default is a small, complete bench, the predator-prey model of Lotka and Volterra, where the mechanistic model (A, which runs with its known parameters) and the tuned B to E are compared in minutes; the same notebook runs on the absorption model and on apixaban.
 
