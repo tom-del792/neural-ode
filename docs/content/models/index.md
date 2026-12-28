@@ -34,19 +34,9 @@ The progression is deliberate: the mechanism alone (A), no mechanism at all (B a
 
 ## Results
 
-The results are not computed when this site is built: they are taken over from finished reports of `hybridode`, each with the commit, the dataset, the seeds and the tuning budget it was made with. Only runs with the full budget of the protocol are shown; a run with a reduced budget is a demonstration and enters no comparison. The comparisons below use the data regime `noisy` with all states observed.
+The results are not computed when this site is built: they are taken over from finished reports of `hybridode`, each with the commit, the dataset, the seeds and the tuning budget it was made with. Only runs with the full budget of the protocol are shown; a run with a reduced budget is a demonstration and enters no comparison. There is a tab for every system and data regime with a published comparison.
 
-### Lotka-Volterra
-
---8<-- "docs/results/lotka_volterra--noisy--comparison.md"
-
-### Absorption
-
---8<-- "docs/results/absorption--noisy--comparison.md"
-
-### Apixaban
-
---8<-- "docs/results/apixaban--noisy--comparison.md"
+--8<-- "docs/results/comparisons.md"
 
 ## What all of them share
 

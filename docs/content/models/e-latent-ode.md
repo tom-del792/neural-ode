@@ -51,11 +51,11 @@ uv run hybridode train configs/absorption.toml configs/network.toml --variant e_
 
 As for every variant, `--variant` says how the network is used and the network file says nothing about it. The run directory is `<data>/<network>/<variant>/<time>-<commit>` and `run.json` records the variant.
 
-## Result for apixaban
+## Results
 
-The numbers come from finished runs with the full tuning budget and are measured on the test patients, see [Results](index.md#results). Data regime `noisy`, all states observed.
+The numbers come from finished runs with the full tuning budget and are measured on the test patients, see [Results](index.md#results). There is a tab for every system and data regime with a published result.
 
---8<-- "docs/results/apixaban--noisy--e_latent_ode.md"
+--8<-- "docs/results/e_latent_ode.md"
 
 ## What this variant cannot do
 

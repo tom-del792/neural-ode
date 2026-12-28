@@ -44,11 +44,11 @@ Run `uv run hybridode train configs/absorption.toml --variant a_mechanistic` to 
 
 The [mechanistic walkthrough](walkthrough-a-mechanistic.md) shows the state variables, trajectory inputs, observations, numerical convergence and reference diagnostics.
 
-## Result for apixaban
+## Results
 
-The numbers come from finished runs with the full tuning budget and are measured on the test patients, see [Results](index.md#results). Data regime `noisy`, all states observed.
+The numbers come from finished runs with the full tuning budget and are measured on the test patients, see [Results](index.md#results). There is a tab for every system and data regime with a published result.
 
---8<-- "docs/results/apixaban--noisy--a_mechanistic.md"
+--8<-- "docs/results/a_mechanistic.md"
 
 ## References
 

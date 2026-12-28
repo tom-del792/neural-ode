@@ -24,8 +24,10 @@ commands of a module from its directory.
   `docs/results/` holds the results which `publish_results.py` takes over from
   finished reports; never edit them by hand.
 
-New modules (hybrid models, PEtab SciML export) go into new top-level
-directories and depend on `sbml2jax` as a package, not by importing its files.
+The hybrid variants F to I are part of `hybridode/`. Only a work package of its
+own outside of it (the PEtab SciML export, if it becomes a package) goes into a
+new top-level directory; it depends on the other modules as packages, not by
+importing their files.
 `local/` is ignored by git in whole and holds everything which is not part of
 the repository: `local/reports/<date>/` the status reports for the supervisor
 (markdown, Word, PDF), `local/thesis-docs/` the personal documentation of the

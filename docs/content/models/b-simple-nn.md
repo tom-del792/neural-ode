@@ -82,11 +82,11 @@ The simulated data and the split are the same on every machine. The trained weig
 
 `fit` and the loss know nothing about the SimpleNN; the other variants train with the same functions.
 
-## Result for apixaban
+## Results
 
-The numbers come from finished runs with the full tuning budget and are measured on the test patients, see [Results](index.md#results). Data regime `noisy`, all states observed.
+The numbers come from finished runs with the full tuning budget and are measured on the test patients, see [Results](index.md#results). There is a tab for every system and data regime with a published result.
 
---8<-- "docs/results/apixaban--noisy--b_simple_nn.md"
+--8<-- "docs/results/b_simple_nn.md"
 
 ## What this variant cannot do
 

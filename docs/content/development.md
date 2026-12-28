@@ -4,7 +4,7 @@ The repository is [matthiaskoenig/neural-ode](https://github.com/matthiaskoenig/
 
 ## Layout
 
-The repository is a monorepo. Every top-level directory is a module: a self-contained Python package with its own `pyproject.toml`, `uv.lock`, `tests/`, `CLAUDE.md` and a CI workflow `.github/workflows/<module>.yml`, which runs with `working-directory: <module>` and only on changes under it. Run the commands of a module from its directory. New modules (hybrid models, PEtab SciML export) go into new top-level directories and depend on `sbml2jax` as a package, not by importing its files.
+The repository is a monorepo. Every top-level directory is a module: a self-contained Python package with its own `pyproject.toml`, `uv.lock`, `tests/`, `CLAUDE.md` and a CI workflow `.github/workflows/<module>.yml`, which runs with `working-directory: <module>` and only on changes under it. Run the commands of a module from its directory. The hybrid variants F to I are part of `hybridode/`. Only a work package of its own outside of it, such as the PEtab SciML export if it becomes a package, goes into a new top-level directory; it depends on the other modules as packages, not by importing their files.
 
 ```text
 .
@@ -85,9 +85,9 @@ uv run python publish_results.py ../hybridode/.reports/<time>--<variant>--<syste
 uv run python publish_results.py ../hybridode/.reports/<time>--comparison--<system>
 ```
 
-This writes `docs/results/<system>--<regime>--<variant or comparison>.md`, with the commit, the hash of the dataset, the data regime, the seeds and the spent tuning budget, and the key figures below `docs/content/images/results/`. Both are committed. The pages include the snippet; where no result is published yet, it holds a note instead.
+This writes `docs/results/<system>--<regime>--<variant or comparison>.md`, with the commit, the hash of the dataset, the data regime, the seeds and the spent tuning budget, and the key figures below `docs/content/images/results/`. It then writes the six files anew which the pages include, `docs/results/comparisons.md` and `docs/results/<variant>.md`: they have a tab for every system and data regime with a published result, and a short note where there is none. All of them are committed. To take a result back, delete its file and its figures and run the script without a report.
 
-A report whose status is `demonstration` or `less_tuned` is refused, and so is a comparison which contains one. `--allow-demonstration` writes it as a technical example with a warning, to a file `demonstration--...` of its own. A figure above 2000 KB, the limit of the pre-commit hook, is refused as well; `--figures` chooses which ones are taken.
+A report whose status is `demonstration` or `less_tuned` is refused, and so is a comparison which contains one. `--allow-demonstration` writes it as a technical example with a warning, to a file `demonstration--...` of its own, which no page takes up. A figure above 2000 KB, the limit of the pre-commit hook, is refused as well; `--figures` chooses which ones are taken.
 
 ## Walk-throughs
 

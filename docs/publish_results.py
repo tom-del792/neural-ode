@@ -4,16 +4,19 @@ A report is a folder in `hybridode/.reports/`: a Single-Variant Report (`<time>-
 with `report.json`) or a Cross-Variant Comparison Report (`<time>--comparison--<data>` with
 `comparison.md`). Each one named on the command line becomes a snippet `docs/results/<slot>.md`
 and, for a single variant, its key figures in `docs/content/images/results/<slot>/`; both are
-committed. A page of `docs/content/models/` includes the snippet with pymdownx.snippets, by the
-path `docs/results/<slot>.md`. The slot is `<data>--<regime>--<variant or comparison>`. A slot
-without a result holds a committed note, so the site builds before the first result.
+committed. The slot is `<data>--<regime>--<variant or comparison>`.
+
+A page of `docs/content/models/` includes one file with pymdownx.snippets:
+`docs/results/comparisons.md` or `docs/results/<variant>.md`. These are written anew after every
+report, with a tab for each system and data regime which has a published result, and hold a short
+note as long as there is none. Without a report on the command line only they are written.
 
     uv run python publish_results.py ../hybridode/.reports/<report> ...
 
 A run with a reduced budget is no result. A report whose status says `demonstration` or
 `less_tuned` is refused, and a comparison if one of the reports it is made of does. With
 `--allow-demonstration` it is written as a technical example: with a warning, and to a slot
-`demonstration--...` of its own, so it can never take the place of a result.
+`demonstration--...` of its own, which no page takes up, so it never stands among the results.
 """
 
 import argparse
@@ -27,6 +30,21 @@ from pathlib import Path
 DOCS = Path(__file__).resolve().parent
 #: the limit of check-added-large-files in .pre-commit-config.yaml
 MAX_KB = 2000
+
+#: the variants whose page shows results, published or not
+VARIANTS = ("a_mechanistic", "b_simple_nn", "c_spline", "d_neural_ode", "e_latent_ode")
+#: titles of the tabs in their order; a system or regime which is not named here comes last
+SYSTEMS = {
+    "lotka_volterra": "Lotka-Volterra",
+    "absorption": "Absorption",
+    "apixaban": "Apixaban",
+}
+REGIMES = {
+    "noise_free": "Noise-free",
+    "noisy": "Noisy",
+    "noisy-projected": "Noisy, partially observed",
+    "studies": "Clinical studies",
+}
 
 #: the key figures of a Single-Variant Report; one which a variant does not have is left out
 FIGURES = {
@@ -273,12 +291,66 @@ def comparison(text: str, documents: list[dict]) -> list[str]:
     return [*text.splitlines(), "", *seed_values(documents)]
 
 
+def ordered(names: set[str], titles: dict[str, str]) -> list[str]:
+    """Names in the order of their titles, the ones without a title last."""
+    known = list(titles)
+    return sorted(
+        names, key=lambda n: (known.index(n) if n in titles else len(known), n)
+    )
+
+
+def write_pages(docs: Path) -> list[Path]:
+    """Write the files which the pages include, from the snippets in `docs/results/`.
+
+    One file per variant and one for the comparisons, with tabs only for the systems and regimes
+    which have a snippet. The snippets of demonstrations are left out.
+    """
+    results = docs / "results"
+    results.mkdir(exist_ok=True)
+    found: dict[str, dict[str, set[str]]] = {
+        name: {} for name in (*VARIANTS, "comparison")
+    }
+    for path in results.glob("*--*--*.md"):
+        if path.name.startswith("demonstration--"):
+            continue
+        data, regime, kind = path.stem.rsplit("--", 2)
+        found.setdefault(kind, {}).setdefault(data, set()).add(regime)
+    pages = []
+    for kind, systems in found.items():
+        lines = ["<!-- written by docs/publish_results.py, do not edit -->", ""]
+        for data in ordered(set(systems), SYSTEMS):
+            lines += [f'=== "{SYSTEMS.get(data, data)}"', ""]
+            for regime in ordered(systems[data], REGIMES):
+                lines += [f'    === "{REGIMES.get(regime, regime)}"', ""]
+                lines += [
+                    f'        --8<-- "docs/results/{data}--{regime}--{kind}.md"',
+                    "",
+                ]
+        if not systems:
+            subject = "comparison" if kind == "comparison" else f"run of `{kind}`"
+            lines += [
+                '!!! note "No published result yet"',
+                "",
+                (
+                    f"    No {subject} of the full evaluation protocol is published"
+                    " yet. The walk-throughs show how it is run."
+                ),
+                "",
+            ]
+        page = results / ("comparisons.md" if kind == "comparison" else f"{kind}.md")
+        page.write_text(
+            "\n".join(lines).rstrip() + "\n", encoding="utf-8", newline="\n"
+        )
+        pages.append(page)
+    return pages
+
+
 def publish(
     folder: Path, docs: Path, allow: bool = False, figures: list[str] | None = None
 ) -> Path:
     """Write the snippet and the figures of one report and return the path of the snippet.
 
-    Nothing is written if the report is refused.
+    The files which the pages include are written anew. Nothing is written if the report is refused.
     """
     if (folder / "comparison.md").is_file():
         text = (folder / "comparison.md").read_text(encoding="utf-8")
@@ -324,6 +396,7 @@ def publish(
     snippet.parent.mkdir(exist_ok=True)
     text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).rstrip() + "\n"
     snippet.write_text(text, encoding="utf-8", newline="\n")
+    write_pages(docs)
     return snippet
 
 
@@ -331,7 +404,7 @@ def main(argv: list[str] | None = None) -> int:
     """Publish the named reports; exit code 1 if one is refused."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "reports", nargs="+", type=Path, help="folders of finished reports"
+        "reports", nargs="*", type=Path, help="folders of finished reports"
     )
     parser.add_argument(
         "--allow-demonstration",
@@ -352,7 +425,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"refused: {error}", file=sys.stderr)
             refused = 1
         else:
-            print(f'written, include it with: --8<-- "docs/results/{path.name}"')
+            print(f"written: docs/results/{path.name}")
+    if not args.reports:
+        write_pages(DOCS)
     return refused
 
 

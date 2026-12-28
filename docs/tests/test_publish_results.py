@@ -10,8 +10,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import markdown
 import publish_results
-from publish_results import Refused, publish
+from publish_results import DOCS, Refused, publish, write_pages
 
 SEEDS = [1001, 1002, 1003, 1004, 1005]
 
@@ -220,6 +221,107 @@ class Publish(unittest.TestCase):
         (self.reports / "20261220-100000--b_simple_nn--absorption/report.json").unlink()
         with self.assertRaisesRegex(Refused, "no report.json"):
             publish(folder, self.docs)
+
+    def page(self, name):
+        return (self.docs / "results" / name).read_text(encoding="utf-8")
+
+    def test_pages_without_results_hold_one_note_and_no_tab(self):
+        pages = write_pages(self.docs)
+        names = {*(f"{v}.md" for v in publish_results.VARIANTS), "comparisons.md"}
+        self.assertEqual({p.name for p in pages}, names)
+        for name in names:
+            self.assertEqual(self.page(name).count("!!! note"), 1)
+            self.assertNotIn("===", self.page(name))
+
+    def test_pages_have_tabs_only_for_published_results(self):
+        for i, (data, regime, observed) in enumerate(
+            [
+                ("other", "noisy", "full"),
+                ("absorption", "noisy", "projected"),
+                ("absorption", "noisy", "full"),
+                ("lotka_volterra", "noise_free", "full"),
+            ]
+        ):
+            content = document(data=data, regime=regime, observed=observed)
+            publish(self.report(content, name=str(i)), self.docs)
+        lines = self.page("b_simple_nn.md").splitlines()
+        self.assertEqual(
+            [line for line in lines[1:] if line],
+            [
+                '=== "Lotka-Volterra"',
+                '    === "Noise-free"',
+                '        --8<-- "docs/results/lotka_volterra--noise_free--b_simple_nn.md"',
+                '=== "Absorption"',
+                '    === "Noisy"',
+                '        --8<-- "docs/results/absorption--noisy--b_simple_nn.md"',
+                '    === "Noisy, partially observed"',
+                '        --8<-- "docs/results/absorption--noisy-projected--b_simple_nn.md"',
+                '=== "other"',
+                '    === "Noisy"',
+                '        --8<-- "docs/results/other--noisy--b_simple_nn.md"',
+            ],
+        )
+        for name in ("comparisons.md", "c_spline.md"):
+            self.assertNotIn("===", self.page(name))
+
+    def test_comparison_has_a_tab(self):
+        publish(self.comparison([document("a_mechanistic"), document()]), self.docs)
+        text = self.page("comparisons.md")
+        self.assertIn('--8<-- "docs/results/absorption--noisy--comparison.md"', text)
+        self.assertNotIn("!!! note", text)
+        self.assertIn("!!! note", self.page("b_simple_nn.md"))
+
+    def test_demonstration_is_on_no_page(self):
+        reduced = document(demonstration=True)
+        publish(self.comparison([document("a_mechanistic"), reduced]), self.docs, True)
+        publish(self.report(reduced, name="single"), self.docs, allow=True)
+        self.assertEqual(len(list(self.docs.glob("results/demonstration--*"))), 2)
+        for name in ("comparisons.md", "b_simple_nn.md"):
+            self.assertIn("!!! note", self.page(name))
+            self.assertNotIn("demonstration", self.page(name))
+
+    def test_result_replaces_the_note_and_keeps_its_tab_once(self):
+        folder = self.report(document())
+        write_pages(self.docs)
+        publish(folder, self.docs)
+        first = self.page("b_simple_nn.md")
+        publish(folder, self.docs)
+        self.assertEqual(self.page("b_simple_nn.md"), first)
+        self.assertEqual(first.count("--8<--"), 1)
+        self.assertNotIn("!!! note", first)
+
+    def test_tabs_render_with_the_tables_inside(self):
+        publish(self.report(document()), self.docs)
+        html = markdown.markdown(
+            '--8<-- "docs/results/b_simple_nn.md"',
+            extensions=[
+                "admonition",
+                "tables",
+                "pymdownx.details",
+                "pymdownx.superfences",
+                "pymdownx.snippets",
+                "pymdownx.tabbed",
+            ],
+            extension_configs={
+                "pymdownx.snippets": {"base_path": [str(self.docs.parent)]},
+                "pymdownx.tabbed": {"alternate_style": True},
+            },
+        )
+        self.assertEqual(html.count('class="tabbed-block"'), 2)
+        inside = html.split('class="tabbed-block"', 1)[1]
+        self.assertEqual(inside.count("<table>"), html.count("<table>"))
+        self.assertGreater(html.count("<table>"), 3)
+        for raw in ("--8", "| ---", "<pre"):
+            self.assertNotIn(raw, html)
+
+    def test_committed_pages_are_current(self):
+        for path in (DOCS / "results").glob("*--*--*.md"):
+            target = self.docs / "results" / path.name
+            target.parent.mkdir(exist_ok=True)
+            target.write_bytes(path.read_bytes())
+        for page in write_pages(self.docs):
+            committed = DOCS / "results" / page.name
+            self.assertEqual(committed.read_text("utf-8"), page.read_text("utf-8"))
 
     def test_exit_code(self):
         folder = self.report(document(demonstration=True))
