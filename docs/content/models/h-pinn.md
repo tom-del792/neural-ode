@@ -30,7 +30,7 @@ Writing the surrogate as $u_0 + (t - t_0)\,\check u_\phi(t)$ makes the initial v
 - The three parts of the loss compete: PINN losses on stiff or multiscale dynamics suffer from spectral bias and unbalanced gradients, and $J$, $\lambda_\text{ode}$ and $\lambda_0$ are sensitive.
 - The surrogate $u_\phi$ is fitted to all $M$ trajectories and then thrown away; the time is an input of the surrogate during training, so it is not autonomous.
 
-The comparison with G is the point of the variant: the same term, once through a solver and once without.
+The comparison with G is the point of the variant: the same term, once through a solver and once without. It runs on the small absorption model. For apixaban with clinical data the surrogate would have to approximate 42 states which nobody measures, from the residual of a stiff ODE alone.
 
 ## References
 

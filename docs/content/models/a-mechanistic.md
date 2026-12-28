@@ -1,6 +1,6 @@
 # A · Mechanistic reference model
 
-Variant A integrates the SBML equations with known initial values, covariates and rate parameters. It generates synthetic reference trajectories and provides the numerical baseline for the speed–accuracy comparison.
+Variant A integrates the SBML equations with known initial values, covariates and rate parameters. It generates the synthetic data and is the reference for accuracy and speed of the surrogates B to E. This needs no fit: a calibration on the training data is a run of its own, only for a comparison against a recalibrated mechanistic model.
 
 | question | the answer comes from |
 | --- | --- |
@@ -13,14 +13,14 @@ Variant A integrates the SBML equations with known initial values, covariates an
 The application of the thesis is the flattened whole-body model `apixaban_body_flat.xml`, downloaded at a [pinned commit and checksum](../sbml2jax/models.md) and verified against libRoadRunner in work package 1, see [Apixaban in detail](../sbml2jax/models.md#apixaban-in-detail):
 
 - **51 states**: blood and organ plasma for apixaban and the metabolites M1 and M7, the tissue of lung and rest of the body, the hepatocytes, the intestinal lumen and colon, the excreted amounts, and three dosing states.
-- **Elimination**: renal (filtration of the unbound fraction), hepatic (CYP3A4 and CYP3A5 to M2 and M7, sulfation of M2 to M1, biliary excretion) and intestinal (secretion by P-gp and BCRP).
+- **Elimination**: renal (filtration of the unbound fraction), hepatic (CYP3A4 to M2 and M7, conversion of M2 to M1, biliary excretion) and intestinal (secretion by P-gp and BCRP).
 - **Coagulation**: PT, INR, aPTT, mPT and the anti-Xa activity are algebraic functions of the venous plasma concentration `Cve_api` (Emax laws, the anti-Xa activity linear), not states.
 
 The exposure grows **less than proportionally** with the dose, which the model explains by a saturated dissolution of the tablet. That single assumed law is what variant [G](g-pk-dynamics.md) replaces with a network.
 
 ## A second, small model
 
-Nothing in this module may depend on one substance. A made-up one-compartment model with first-order absorption, linear elimination and an Emax effect (`docs/content/examples/absorption.xml`) runs through the same code. If a hidden assumption about apixaban creeps into the code, the small model is where it shows.
+Nothing in this module may depend on one substance. A made-up one-compartment model with first-order absorption, linear elimination and an instantaneous Emax effect (`docs/content/examples/absorption.xml`) runs through the same code. If a hidden assumption about apixaban creeps into the code, the small model is where it shows.
 
 ## What a simulation is
 
@@ -34,7 +34,7 @@ The reference solver and the solver used to time A can be configured independent
 
 ## What is still missing
 
-A treatment group which gets **repeated doses** cannot be simulated yet: a segment can only *set* a value, and a second oral dose has to *add* to what is left undissolved. Of the 116 treatment groups of the apixaban studies, 12 are of this kind. Until `sbml2jax` can add, they are loaded but left out of every comparison.
+A treatment group which gets **repeated doses** cannot be simulated yet: a segment can only *set* a value, and a second oral dose has to *add* to what is left undissolved. Of the 112 treatment groups of the 35 apixaban studies, 12 are of this kind. Until `sbml2jax` can add, they are loaded but left out of every comparison.
 
 ## Running it
 

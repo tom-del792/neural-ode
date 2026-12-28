@@ -26,25 +26,25 @@ Every work package is a module of the monorepo: a self-contained Python package 
 One new module, `hybridode/`, which puts the networks into the model; its source is divided into the data and the three parts of a model (`setup/`, `tuning/`, `evaluation/`), with the reports (`reporting/`) on top. It imports `sbml2jax` as a package; the converter stays unchanged. The variants go from a purely learned proxy to networks inside the ODE system, see [Models](models/index.md).
 
 - [x] Prerequisite: simulation compiled with `jax.jit` and batched with `jax.vmap` over subjects and doses
-- [x] Prerequisite: data generation (population, simulation, noise, split by patient) and the training pipeline (loss with a trained error model, Adam then L-BFGS, checkpoints, metrics and figures)
+- [x] Prerequisite: data generation (population, simulation, noise, split by patient) and the training pipeline (mean squared error or a likelihood with an error model, Adam then L-BFGS, checkpoints, metrics and figures)
 - [x] Prerequisite: a loader for the measurements of clinical studies with the conditions of their treatment groups, checked against the predictions of the published model
-- [x] Variant A, the mechanistic model: the published ODE system, fitted, the baseline of every comparison, see [A](models/a-mechanistic.md)
-- [x] Variant B, SimpleNN: a network predicts the observables themselves, one time at a time, see [B](models/b-simple-nn.md)
-- [x] Variant C, SimpleNN with splines: the same network predicts the coefficients of a spline curve, see [C](models/c-spline.md)
-- [x] Variant D, NeuralODE: the network is the right-hand side of an ODE whose state are the observables, solved with diffrax and trained through the solver
-- [x] Variant E, LatentODE: an ODE on a hidden state with a fixed start, decoder
+- [x] Variant A, the mechanistic model: the published ODE system with its known parameters: it generates the synthetic data and is the numerical reference of the surrogates B to E, without a fit. A calibration on the training data is a run of its own, only for a comparison of the hybrid variants or on clinical data against a recalibrated mechanistic model, see [A](models/a-mechanistic.md)
+- [x] Variant B, SimpleNN-Proxy, pointwise: a network predicts the observables themselves, one time at a time, see [B](models/b-simple-nn.md)
+- [x] Variant C, SimpleNN-Proxy, spline: the same network predicts the coefficients of a spline curve, see [C](models/c-spline.md)
+- [x] Variant D, NeuralODE-Proxy: the network is the right-hand side of an ODE whose state are the observables, solved with diffrax and trained through the solver
+- [x] Variant E, LatentODE-Proxy: an autonomous ODE on a latent state, its start from an encoder (one trained vector where every trajectory starts alike), and a decoder, see [E](models/e-latent-ode.md)
 - [ ] Comparison of A to E on the same synthetic data
 - [ ] Prerequisite of the hybrid variants: a test that every hybrid model equals the mechanistic model at initialization
-- [ ] Variant F, algebraic equation proxy: a network maps the plasma concentration to PT, INR, aPTT, mPT and anti-Xa, replacing the Emax and linear laws
-- [ ] Variant G, differential equation proxy (UDE), covariates: a network maps renal function, cirrhosis, body weight and age to scaling factors of the renal and hepatic clearance, evaluated once before the simulation
+- [ ] Variant F, algebraic equation proxy: a network of the plasma concentration corrects the Emax and linear laws of PT, INR, aPTT, mPT and anti-Xa by a factor
+- [ ] Variant G, differential equation proxy (UDE), covariates: a network maps renal function, cirrhosis and body weight to scaling factors of the renal and hepatic clearance, evaluated once before the simulation
 - [ ] Variant G, differential equation proxy (UDE), absorption: a network for the dissolution rate of the tablet in the right-hand side of the ODE system, evaluated in every solver step
 - [ ] Variant H, differential equation proxy (PINN): the term of G learned without a solver, with a state surrogate and the ODE as a penalty on collocation points
-- [ ] Variant I, coupled networks: several of these networks in one model, trained first alone and then together through the solver
+- [ ] Variant I, coupled networks: several of these networks in one model, each validated alone first, then trained together through the solver
 
 ## Work package 3: evaluation
 
-- [ ] Comparison of the mechanistic model (A) and the variants B to I, also outside the training data (left-out treatment groups and doses), with the error measures of the field (fold error, share within a factor of two, errors in AUC, Cmax and tmax)
-- [ ] Speed of the proxies D and E against the mechanistic model and libRoadRunner, with the training cost reported separately
+- [ ] Comparison of the surrogates B to E with the mechanistic model (A) which they approximate, and of the hybrids F to I with the mechanistic model they start from or a matched calibration of it, also outside the training data (left-out treatment groups and doses), with the error measures of the field (fold error, share within a factor of two, errors in AUC, Cmax and tmax)
+- [ ] Speed of the proxies B to E against the mechanistic model and libRoadRunner, with the training cost reported separately
 - [ ] Uncertainty of the predictions: choose a method, implement it and check the coverage of the intervals
 - [ ] Interpretation of the learned terms, e.g. the dissolution rate of variant G compared with the saturation law of the mechanistic model
 

@@ -23,13 +23,13 @@ The values at the start are definitions of their own: an initial assignment, els
 SBML keeps the amount of a species when the size of its compartment changes. A species which no rule determines therefore has an amount `<id>_amount` (the id itself if the species has `hasOnlySubstanceUnits`), which is a state when reactions change it and a constant otherwise. Its concentration is computed:
 
 $$
-[S] = \frac{A_S}{V}
+[S] = \frac{n_S}{V}
 $$
 
 The change of the amount is the sum of the reaction terms, with the stoichiometry negative for reactants, times the conversion factor of the species, if any; boundary species are excluded:
 
 $$
-\frac{\mathrm{d} A_S}{\mathrm{d} t} = f_S \sum_{r} n_{S,r} \, v_r
+\frac{\mathrm{d} n_S}{\mathrm{d} t} = f_S \sum_{r} \nu_{S,r} \, v_r
 $$
 
 A species with a rate rule integrates its value as it is.
@@ -66,7 +66,7 @@ Local parameters of a kinetic law become `<reaction>_<id>`. Python keywords and 
 `rateOf(x)` is resolved to the derivative of a state. For a species in concentration with a changing compartment it is
 
 $$
-\frac{\mathrm{d} [S]}{\mathrm{d} t} = \frac{\dot A_S - [S] \, \dot V}{V}
+\frac{\mathrm{d} [S]}{\mathrm{d} t} = \frac{\dot n_S - [S] \, \dot V}{V}
 $$
 
 and 0 for a constant.
