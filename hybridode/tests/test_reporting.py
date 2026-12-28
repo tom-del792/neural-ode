@@ -12,7 +12,6 @@ import pytest
 from matplotlib.figure import Figure
 from PIL import Image
 
-from hybridode.cli import main
 from hybridode.data.config import ConfigError, DataConfig
 from hybridode.data.io import runs_dir
 from hybridode.evaluation.evaluate import evaluate
@@ -27,8 +26,7 @@ from hybridode.reporting import pdf, summary_report
 from hybridode.reporting.claims import NOT_ASSESSABLE, NOT_SUPPORTED, SUPPORTED, assess
 from hybridode.reporting.comparison import write_comparison
 from hybridode.reporting.summary_report import REPORTS_ENV, reports_dir, write_report
-from hybridode.setup.config import LearningConfig, override_learning_config
-from hybridode.tuning.fitting.run import fit_run
+from hybridode.setup.config import LearningConfig
 from hybridode.tuning.learning_curve import learning_curve
 from hybridode.tuning.record import write_record
 from hybridode.tuning.repeat import repeat
@@ -63,19 +61,6 @@ def _clock(second: int = 0) -> type[datetime]:
     return Clock
 
 
-@pytest.fixture(scope="module")
-def tiny(small_learning: LearningConfig) -> LearningConfig:
-    return override_learning_config(
-        small_learning,
-        {
-            "training.adam_steps": 40,
-            "training.lbfgs_steps": 3,
-            "training.eval_every": 20,
-            "training.batch_size": 16,
-        },
-    )
-
-
 @pytest.fixture
 def two_seeds(monkeypatch: pytest.MonkeyPatch) -> None:
     """The protocol of these tests has the two seeds which they train, so that they are no demonstration."""
@@ -92,25 +77,6 @@ def _final_runs(
         runs.append(train(small_config, seeded, variant=variant))
         evaluate(runs[-1])
     return runs
-
-
-def _fit_a(small_data: Path, runs: Path) -> Path:
-    main(
-        [
-            "train",
-            str(small_data),
-            "--variant",
-            "a_mechanistic",
-            "--fit",
-            "--starts",
-            "2",
-            "--iterations",
-            "30",
-        ]
-    )
-    (run,) = (runs / "absorption" / "a_mechanistic").iterdir()
-    evaluate(run)
-    return run
 
 
 def test_reports_folder_is_ignored_by_git(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -251,10 +217,9 @@ def test_report_with_two_studies(small_config: DataConfig, tiny: LearningConfig,
     assert row.count("+-") == 3
 
 
-def test_report_of_the_fitted_mechanistic_model(small_data: Path, runs: Path, tmp_path: Path) -> None:
+def test_report_of_the_fitted_mechanistic_model(fitted_a: Path, tmp_path: Path) -> None:
     """A is fitted, not trained: one run without spread, the fit instead of the tuning, the recovery claim."""
-    run = _fit_a(small_data, runs)
-    report = write_report([run], directory=tmp_path / "out")
+    report = write_report([fitted_a], directory=tmp_path / "out")
     text = report.read_text()
     assert report.parent.name.endswith("--a_mechanistic--absorption")
     for heading in SECTIONS:
@@ -353,17 +318,15 @@ def test_the_solver_claim_needs_the_tolerances_and_the_swap_and_the_calibration_
 @pytest.mark.usefixtures("two_seeds")
 def test_comparison_of_the_variants_against_a(
     small_config: DataConfig,
-    small_data: Path,
+    fitted_a: Path,
     tiny: LearningConfig,
-    runs: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """One row per variant, A as the reference, demonstrations left out, the hybrids prepared and empty."""
     folder = tmp_path / "reports"
-    a_run = _fit_a(small_data, runs)
     monkeypatch.setattr(summary_report, "datetime", _clock(1))
-    a_report = write_report([a_run], directory=folder)
+    a_report = write_report([fitted_a], directory=folder)
     monkeypatch.setattr(summary_report, "datetime", _clock(2))
     b_report = write_report(_final_runs(small_config, tiny), directory=folder)
     monkeypatch.setattr(summary_report, "datetime", _clock(3))
@@ -412,14 +375,16 @@ def test_comparison_of_the_variants_against_a(
 
 @pytest.mark.usefixtures("two_seeds")
 def test_reports_and_comparison_on_lotka_volterra_with_variant_a(
-    lotka_config: DataConfig, tiny: LearningConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    lotka_config: DataConfig,
+    fitted_lotka_a: Path,
+    tiny: LearningConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The Single-Variant Reports of A and B and their comparison on the second small case."""
     folder = tmp_path / "reports"
-    a_run = fit_run(lotka_config, n_starts=2, max_iterations=20)
-    evaluate(a_run)
     monkeypatch.setattr(summary_report, "datetime", _clock(1))
-    a_report = write_report([a_run], directory=folder)
+    a_report = write_report([fitted_lotka_a], directory=folder)
     monkeypatch.setattr(summary_report, "datetime", _clock(2))
     b_report = write_report(_final_runs(lotka_config, tiny), directory=folder)
     a_text, b_text = a_report.read_text(), b_report.read_text()
@@ -451,6 +416,7 @@ def test_a_figure_needs_a_known_section_and_one_entry(
         read_protocol(path)
 
 
+@pytest.mark.real_figures
 def test_a_wide_output_vector_is_drawn_and_shown_in_pages(tmp_path: Path) -> None:
     """56 observables: the figures of the report go to further pages, which section 4 shows in order."""
     names = [f"y{k:02d}" for k in range(56)]

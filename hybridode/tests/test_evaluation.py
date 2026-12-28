@@ -11,7 +11,6 @@ import numpy as np
 import pytest
 from matplotlib.figure import Figure
 
-from hybridode.cli import main
 from hybridode.data.config import ConfigError, DataConfig
 from hybridode.data.dataset import SyntheticData
 from hybridode.data.io import dataset, dataset_path, save_data
@@ -22,6 +21,7 @@ from hybridode.evaluation.plots import plot_fits, plot_parity, spread_subjects
 from hybridode.evaluation.protocol import read_protocol
 from hybridode.evaluation.summary import summarize
 from hybridode.setup.config import LearningConfig
+from hybridode.setup.io.runs import update_record
 from hybridode.setup.variants.a_mechanistic import MechanisticModel
 from hybridode.tuning.train import train
 
@@ -193,20 +193,18 @@ def test_information_criteria_without_noise(small_synthetic: SyntheticData) -> N
     assert all(np.isfinite(info[key]) for key in ("aic", "bic", "aic_fit", "bic_fit"))
 
 
-def _seed_runs(
-    small_config: DataConfig, small_learning: LearningConfig, seeds: tuple[int, ...]
-) -> list[Path]:
+def _seed_runs(small_config: DataConfig, tiny: LearningConfig, seeds: tuple[int, ...]) -> list[Path]:
     runs = []
     for seed in seeds:
-        learning = replace(small_learning, training=replace(small_learning.training, seed=seed))
+        learning = replace(tiny, training=replace(tiny.training, seed=seed))
         runs.append(train(small_config, learning, variant="b_simple_nn"))
         evaluate(runs[-1])
     return runs
 
 
-def test_summary_over_seeds(small_config: DataConfig, small_learning: LearningConfig) -> None:
+def test_summary_over_seeds(small_config: DataConfig, tiny: LearningConfig) -> None:
     """The final numbers are the mean and the spread over runs with fresh seeds, on the test patients."""
-    runs = _seed_runs(small_config, small_learning, (100, 101, 102))
+    runs = _seed_runs(small_config, tiny, (100, 101, 102))
     result = summarize(runs)
     assert result["seeds"] == [100, 101, 102] and result["runs"] == 3 and result["n_subjects"] == 10
     rmse = result["observables"]["C"]["rmse_truth"]
@@ -230,24 +228,20 @@ def test_summary_over_seeds(small_config: DataConfig, small_learning: LearningCo
 
 
 def test_the_protocol_is_one_file_for_every_variant(
-    small_config: DataConfig, small_learning: LearningConfig, tmp_path: Path
+    small_config: DataConfig, tiny: LearningConfig, evaluated_run: Path, tmp_path: Path
 ) -> None:
     """Every variant is reported with the measure list of `configs/evaluation.toml`."""
     layer1 = read_protocol().layer1
     assert [measure.key for measure in layer1.measures][:3] == ["fold.gmfe", "fold.afe", "fold.within_1.25"]
     keys = {}
-    for variant in ("b_simple_nn", "d_neural_ode"):
-        seeds = [
-            train(
-                small_config,
-                replace(small_learning, training=replace(small_learning.training, seed=s)),
-                variant=variant,
-            )
-            for s in (1, 2)
-        ]
-        for run in seeds:
-            evaluate(run)
-        summary = summarize(seeds)
+    neural_ode = train(small_config, tiny, variant="d_neural_ode")
+    evaluate(neural_ode)
+    for variant, run in (("b_simple_nn", evaluated_run), ("d_neural_ode", neural_ode)):
+        # the names of the measures are compared, not their values: the second seed is a copy of the first
+        second = tmp_path / variant
+        shutil.copytree(run, second)
+        update_record(second, training_seed=2)
+        summary = summarize([run, second])
         keys[variant] = {name: set(measures) for name, measures in summary["observables"].items()}
         for name, measures in summary["observables"].items():
             for measure in (*layer1.measures, *layer1.checks):
@@ -263,12 +257,11 @@ def test_the_protocol_is_one_file_for_every_variant(
     )
     changed = read_protocol(other)
     assert changed.layer1.fold_factors == (1.1, 1.5, 3.0)
-    run = train(small_config, small_learning, variant="b_simple_nn")
-    observables = evaluate(run, changed)["observables"]
+    observables = evaluate(evaluated_run, changed)["observables"]
     assert {"within_1.1", "within_1.5", "within_3"} <= set(observables["C"]["fold"])
     assert "within_2" not in observables["C"]["fold"]
     # the report shows the rows of the changed thresholds, not those of the repository
-    report = (run / "report.md").read_text()
+    report = (evaluated_run / "report.md").read_text()
     assert "share within 1.1-fold" in report and "share within 3-fold" in report
     assert "share within 1.25-fold" not in report
 
@@ -318,12 +311,12 @@ def test_the_protocol_has_fresh_seeds_which_are_no_tuning_seeds() -> None:
 
 
 def test_summary_needs_evaluated_runs_of_one_configuration(
-    small_config: DataConfig, small_learning: LearningConfig
+    small_config: DataConfig, tiny: LearningConfig
 ) -> None:
-    first, _ = _seed_runs(small_config, small_learning, (1, 2))
+    (first,) = _seed_runs(small_config, tiny, (1,))
     other = train(
         small_config,
-        replace(small_learning, name="other", training=replace(small_learning.training, seed=3)),
+        replace(tiny, name="other", training=replace(tiny.training, seed=3)),
         variant="b_simple_nn",
     )
     evaluate(other)
@@ -331,7 +324,7 @@ def test_summary_needs_evaluated_runs_of_one_configuration(
         summarize([first, other])
     unevaluated = train(
         small_config,
-        replace(small_learning, training=replace(small_learning.training, seed=4)),
+        replace(tiny, training=replace(tiny.training, seed=4)),
         variant="b_simple_nn",
     )
     with pytest.raises(ValueError, match="not been evaluated"):
@@ -377,24 +370,6 @@ MEASURES = (
 )
 
 
-def _fit_a(small_data: Path, runs: Path) -> Path:
-    main(
-        [
-            "train",
-            str(small_data),
-            "--variant",
-            "a_mechanistic",
-            "--fit",
-            "--starts",
-            "2",
-            "--iterations",
-            "30",
-        ]
-    )
-    (run,) = (runs / "absorption" / "a_mechanistic").iterdir()
-    return run
-
-
 def test_the_predictor_with_the_generating_values_gives_the_truth(
     small_config: DataConfig, small_synthetic: SyntheticData
 ) -> None:
@@ -422,9 +397,9 @@ def test_a_fitted_parameter_is_no_column(small_config: DataConfig, small_synthet
     assert not np.allclose(model.predict(times, x), model.predict(times, jnp.asarray(shifted)))
 
 
-def test_variant_a_is_evaluated_like_the_others(small_data: Path, runs: Path) -> None:
-    run = _fit_a(small_data, runs)
-    result = evaluate(run)
+def test_variant_a_is_evaluated_like_the_others(fitted_a: Path) -> None:
+    run = fitted_a
+    result = json.loads((run / "metrics.json").read_text())["test"]
     assert REPORT_FILES <= {path.name for path in run.iterdir()}
     for name, values in result["observables"].items():
         for key in MEASURES:
@@ -454,11 +429,9 @@ def test_variant_a_is_evaluated_like_the_others(small_data: Path, runs: Path) ->
 
 
 def test_the_others_are_scored_against_the_fitted_mechanistic_model(
-    small_data: Path, small_config: DataConfig, small_learning: LearningConfig, runs: Path
+    small_config: DataConfig, fitted_a: Path, run: Path
 ) -> None:
-    a_run = _fit_a(small_data, runs)
-    run = train(small_config, small_learning, variant="b_simple_nn")
-    assert find_mechanistic(small_config, json.loads((run / "run.json").read_text())) == a_run
+    assert find_mechanistic(small_config, json.loads((run / "run.json").read_text())) == fitted_a
     result = evaluate(run)["observables"]
     for name, values in result.items():
         assert np.isfinite(values["skill_truth_mechanistic"]), name
@@ -480,12 +453,10 @@ def test_the_others_are_scored_against_the_fitted_mechanistic_model(
     assert (
         "Surrogate against the mechanistic model" in text and "source of the uncertainty: measurement" in text
     )
-    # the same fit given by its directory; without a fit there is no such number
-    again = evaluate(run, mechanistic=a_run)["observables"]["C"]
+    # the same fit given by its directory
+    again = evaluate(run, mechanistic=fitted_a)["observables"]["C"]
     # compared as text: a measure which does not apply is nan, which is not equal to itself
     assert json.dumps(again, sort_keys=True) == json.dumps(result["C"], sort_keys=True)
-    shutil.rmtree(a_run)
-    assert "skill_truth_mechanistic" not in evaluate(run)["observables"]["C"]
 
 
 def test_evaluate_on_the_test_patients(run: Path) -> None:
@@ -523,10 +494,13 @@ def test_evaluate_on_the_test_patients(run: Path) -> None:
     } <= {path.name for path in run.iterdir()}
 
 
-def test_evaluation_report(run: Path, small_config: DataConfig) -> None:
+def test_evaluation_report(evaluated_run: Path, small_config: DataConfig) -> None:
     """The evaluation measures every split in one format and writes a report with the definitions."""
-    test = evaluate(run)
+    run = evaluated_run
     metrics = json.loads((run / "metrics.json").read_text())
+    test = metrics["test"]
+    # without a fit of A there is no skill against it
+    assert "skill_truth_mechanistic" not in test["observables"]["C"]
     for part in ("train", "valid"):
         assert metrics["evaluation"][part]["split"] == part
     for split in (test, metrics["evaluation"]["train"], metrics["evaluation"]["valid"]):
@@ -586,16 +560,14 @@ def test_evaluation_report(run: Path, small_config: DataConfig) -> None:
     )
 
 
-def test_training_does_not_touch_the_test_patients(
-    small_config: DataConfig, small_learning: LearningConfig
-) -> None:
+def test_training_does_not_touch_the_test_patients(small_config: DataConfig, tiny: LearningConfig) -> None:
     """The measurements of the test patients are not finite, and still the training and the diagnosis are."""
     synthetic = dataset(small_config)
     test = synthetic.split == "test"
     y, y_clean = synthetic.y.copy(), synthetic.y_clean.copy()
     y[test], y_clean[test] = np.nan, np.nan
     save_data(dataset_path(small_config), replace(synthetic, y=y, y_clean=y_clean))
-    run = train(small_config, small_learning, variant="b_simple_nn")
+    run = train(small_config, tiny, variant="b_simple_nn")
     metrics = json.loads((run / "metrics.json").read_text())
     for part in ("train", "valid"):
         assert np.isfinite(metrics[part]["observables"]["C"]["rmse_truth"])

@@ -32,6 +32,7 @@ def test_commit() -> None:
     assert len(head) == 40 and isinstance(dirty, bool)
 
 
+@pytest.mark.empty_runs
 def test_dataset_is_generated_once(small_config: DataConfig, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     first = dataset(small_config)
@@ -79,12 +80,13 @@ def test_diagnose_from_saved_weights(run: Path) -> None:
     assert (run / "learning.png").is_file()
 
 
+@pytest.mark.empty_runs
 def test_command_line(
-    small_data: Path, small_network: Path, runs: Path, capsys: pytest.CaptureFixture
+    small_data: Path, mini_network: Path, runs: Path, capsys: pytest.CaptureFixture
 ) -> None:
     main(["generate", str(small_data)])
     assert len(list((runs / "datasets").glob("*/dataset.npz"))) == 1
-    main(["train", str(small_data), str(small_network)])
+    main(["train", str(small_data), str(mini_network)])
     assert "r2_truth" in capsys.readouterr().out
     (run,) = (runs / "absorption" / "network" / "b_simple_nn").iterdir()
     main(["evaluate", str(run)])
@@ -101,19 +103,19 @@ def test_run_of_a_variant_which_no_longer_exists_is_not_loaded(run: Path) -> Non
 
 
 def test_command_line_variant(
-    small_data: Path, small_network: Path, runs: Path, capsys: pytest.CaptureFixture
+    small_data: Path, mini_network: Path, runs: Path, capsys: pytest.CaptureFixture
 ) -> None:
-    main(["train", str(small_data), str(small_network), "--variant", "c_spline"])
+    main(["train", str(small_data), str(mini_network), "--variant", "c_spline"])
     (run,) = (runs / "absorption" / "network" / "c_spline").iterdir()
     assert json.loads((run / "run.json").read_text())["variant"] == "c_spline"
     capsys.readouterr()
     with pytest.raises(SystemExit):
-        main(["train", str(small_data), str(small_network), "--variant", "curve"])
+        main(["train", str(small_data), str(mini_network), "--variant", "curve"])
     assert "invalid choice: 'curve'" in capsys.readouterr().err
 
 
 def test_diagnosis_and_evaluation_do_not_need_the_model_file(
-    small_data: Path, small_learning: LearningConfig, tmp_path: Path
+    small_data: Path, tiny: LearningConfig, tmp_path: Path
 ) -> None:
     """The copy of the data file in a run has a path to the model relative to another directory."""
     directory = tmp_path / "configs" / "data"
@@ -122,7 +124,7 @@ def test_diagnosis_and_evaluation_do_not_need_the_model_file(
     text = re.sub(r"^path = .*$", f'path = "{relative}"', small_data.read_text(), flags=re.MULTILINE)
     path = directory / "absorption.toml"
     path.write_text(text)
-    run = train(read_data_config(path), small_learning, variant="b_simple_nn")
+    run = train(read_data_config(path), tiny, variant="b_simple_nn")
     assert diagnose(run)["valid"]["split"] == "valid"
     assert evaluate(run)["split"] == "test"
     # the scans against the mechanistic model find the file where the run recorded it

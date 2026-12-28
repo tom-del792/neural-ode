@@ -58,19 +58,25 @@ def function_evaluations(network, part: SyntheticData, max_patients: int | None 
     max_patients = default_protocol().solver.counted_patients if max_patients is None else max_patients
     rows = range(min(max_patients, len(part.x)))
     times = jnp.asarray(part.times)
-    forward, backward = [], []
-    for row in rows:
-        x, y, mask = (jnp.asarray(array[row : row + 1]) for array in (part.x, part.y, part.mask))
-        y = jnp.where(mask, y, 0.0)
+    solve = eqx.filter_jit(lambda net, x, _y, _mask: net.predict(times, x))
+    gradient = eqx.filter_jit(
+        eqx.filter_grad(lambda net, x, y, mask: _mean_squared_error(net, times, x, y, mask))
+    )
+
+    def count(function) -> list[int]:
+        """The evaluations per patient: compiled once, inside the block, and counted on from there."""
+        counts = []
         with count_evaluations() as counter:
-            eqx.filter_jit(lambda net, x=x: net.predict(times, x))(network).block_until_ready()
-        forward.append(counter.calls)
-        gradient = eqx.filter_grad(
-            lambda net, x=x, y=y, mask=mask: _mean_squared_error(net, times, x, y, mask)
-        )
-        with count_evaluations() as counter:
-            jax.block_until_ready(eqx.filter_jit(gradient)(network))
-        backward.append(counter.calls - forward[-1])
+            for row in rows:
+                x, y, mask = (jnp.asarray(array[row : row + 1]) for array in (part.x, part.y, part.mask))
+                before = counter.calls
+                jax.block_until_ready(function(network, x, jnp.where(mask, y, 0.0), mask))
+                jax.effects_barrier()  # the callbacks which count have all run
+                counts.append(counter.calls - before)
+        return counts
+
+    forward = count(solve)
+    backward = [total - own for total, own in zip(count(gradient), forward, strict=True)]
     return {
         "patients": len(forward),
         "forward": {"mean": float(np.mean(forward)), "max": int(np.max(forward))},

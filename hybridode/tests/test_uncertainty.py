@@ -29,7 +29,7 @@ LEVELS = (0.5, 0.9, 0.95)
 
 
 @pytest.fixture(scope="module")
-def drawn(small_synthetic: SyntheticData) -> tuple[SyntheticData, np.ndarray, np.ndarray]:
+def gaussian(small_synthetic: SyntheticData) -> tuple[SyntheticData, np.ndarray, np.ndarray]:
     """The test patients with measurements which are exactly Gaussian around a known mean."""
     part = small_synthetic.subset("test")
     rng = np.random.default_rng(0)
@@ -56,9 +56,9 @@ def test_the_crps_of_a_gaussian_has_its_closed_form_values() -> None:
 
 
 def test_intervals_of_the_true_distribution_are_calibrated_and_have_the_width_of_their_level(
-    drawn: tuple[SyntheticData, np.ndarray, np.ndarray],
+    gaussian: tuple[SyntheticData, np.ndarray, np.ndarray],
 ) -> None:
-    part, mean, sd = drawn
+    part, mean, sd = gaussian
     scores = interval_scores(mean, sd, part, LEVELS)
     n = scores["pooled"]["n"]
     assert n == part.mask.sum()
@@ -75,10 +75,10 @@ def test_intervals_of_the_true_distribution_are_calibrated_and_have_the_width_of
 
 
 def test_the_nll_is_that_of_the_error_model_of_the_run(
-    drawn: tuple[SyntheticData, np.ndarray, np.ndarray],
+    gaussian: tuple[SyntheticData, np.ndarray, np.ndarray],
 ) -> None:
     """The same likelihood as `mean_nll`, so a number of the report and one of the intervals compare."""
-    part, mean, _ = drawn
+    part, mean, _ = gaussian
     additive, proportional = np.full(mean.shape[-1], 0.05), np.full(mean.shape[-1], 0.1)
     sources = predictive_sources(mean, None, additive, proportional)
     assert list(sources) == [MEASUREMENT]
@@ -90,9 +90,9 @@ def test_the_nll_is_that_of_the_error_model_of_the_run(
 
 
 def test_the_spread_of_the_members_widens_the_intervals_by_its_variance(
-    drawn: tuple[SyntheticData, np.ndarray, np.ndarray],
+    gaussian: tuple[SyntheticData, np.ndarray, np.ndarray],
 ) -> None:
-    part, mean, _ = drawn
+    part, mean, _ = gaussian
     additive, proportional = np.full(mean.shape[-1], 0.05), np.zeros(mean.shape[-1])
     spread = np.full(mean.shape, 0.09)
     sources = predictive_sources(mean, spread, additive, proportional)
@@ -105,10 +105,11 @@ def test_the_spread_of_the_members_widens_the_intervals_by_its_variance(
     )
 
 
+@pytest.mark.real_figures
 def test_the_calibration_figure_has_a_line_for_every_source(
-    drawn: tuple[SyntheticData, np.ndarray, np.ndarray], tmp_path: Path
+    gaussian: tuple[SyntheticData, np.ndarray, np.ndarray], tmp_path: Path
 ) -> None:
-    part, mean, sd = drawn
+    part, mean, sd = gaussian
     sources = {MEASUREMENT: (mean, sd), MEASUREMENT_PARAMETER: (mean, 2 * sd)}
     distance = plot_interval_calibration(tmp_path / "interval_calibration.png", sources, part, "t")
     assert set(distance) == set(sources) and (tmp_path / "interval_calibration.png").stat().st_size > 3000

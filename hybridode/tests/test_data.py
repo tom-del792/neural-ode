@@ -264,6 +264,7 @@ def test_the_size_of_the_reference_sample_is_read_when_it_is_used(monkeypatch: p
     assert n_reference() == N_REFERENCE == 5000
 
 
+@pytest.mark.empty_runs
 def test_population_scale(
     small_config: DataConfig, small_synthetic: SyntheticData, runs: Path, caplog: pytest.LogCaptureFixture
 ) -> None:

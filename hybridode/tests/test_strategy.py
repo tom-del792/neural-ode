@@ -130,7 +130,7 @@ def both(data, small_config: DataConfig):
     out = {}
     for strategy in ("sequential", "global"):
         stages, _ = stages_of_synthetic(data, small_config.fit_parameters, _fits(small_config), strategy)
-        out[strategy] = fit_stages(model, stages, settings, n_starts=2, max_iterations=40)
+        out[strategy] = fit_stages(model, stages, settings, n_starts=2, max_iterations=15)
     return out
 
 

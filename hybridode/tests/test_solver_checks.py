@@ -27,7 +27,7 @@ from .conftest import SMALL_TIMES, write_data
 @pytest.fixture
 def short(small_learning: LearningConfig) -> LearningConfig:
     """A training which takes seconds."""
-    values = {"training.adam_steps": 60, "training.lbfgs_steps": 3, "training.eval_every": 30}
+    values = {"training.adam_steps": 10, "training.lbfgs_steps": 2, "training.eval_every": 5}
     return override_learning_config(small_learning, {**values, "training.batch_size": 16})
 
 
@@ -84,7 +84,7 @@ def test_solver_checks_of_a_trained_model(
 
 def test_runtime(small_config: DataConfig, short: LearningConfig, small_synthetic: SyntheticData) -> None:
     network = load(train(small_config, short, variant="b_simple_nn"))[3].predictor
-    cost = runtime(network, small_synthetic.subset("test"), small_synthetic.subset("train"), 16)
+    cost = runtime(network, small_synthetic.subset("test"), small_synthetic.subset("train"), 16, repeats=1)
     assert cost["patients"] == len(small_synthetic.subset("test").x) and cost["batch"] == 16
     assert cost["predict_seconds_per_patient"] > 0 and cost["gradient_seconds_per_batch"] > 0
     assert cost["peak_memory_bytes"] is None or cost["peak_memory_bytes"] > 0

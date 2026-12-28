@@ -8,7 +8,7 @@ import pytest
 from matplotlib.figure import Figure
 
 from hybridode.data.config import DataConfig, read_data_config
-from hybridode.setup.config import LearningConfig, override_learning_config, read_learning_config
+from hybridode.setup.config import LearningConfig, read_learning_config
 from hybridode.tuning import rounds
 from hybridode.tuning.learning_curve import UNUSED, learning_curve, plot_learning_curve, share_of_training
 from hybridode.tuning.rounds import chosen_trial, run_round, trial_table
@@ -68,11 +68,9 @@ def test_the_table_lists_every_trial_with_its_failure() -> None:
 
 
 def test_rounds_follow_each_other_with_the_setting_of_the_round_before(
-    small_config: DataConfig, small_learning: LearningConfig, tmp_path: Path
+    small_config: DataConfig, tiny: LearningConfig, tmp_path: Path
 ) -> None:
     """A numerics round chooses the tolerances; the next round trains with them, from its network."""
-    values = {"training.adam_steps": 40, "training.lbfgs_steps": 3, "training.eval_every": 20}
-    tiny = override_learning_config(small_learning, {**values, "training.batch_size": 16})
     numerics = tmp_path / "numerics.toml"
     numerics.write_text(
         'name = "numerics"\ngoal = "g"\n[budget]\ntrials_per_cell = 1\n[decision]\nself_consistency = 5.0\n'
@@ -115,13 +113,11 @@ def test_rounds_follow_each_other_with_the_setting_of_the_round_before(
 
 def test_the_repetition_the_figures_and_the_record_follow_the_chosen_trial(
     small_config: DataConfig,
-    small_learning: LearningConfig,
+    tiny: LearningConfig,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A numerics round hands on a trial which is not the lowest loss: that one is repeated and recorded."""
-    values = {"training.adam_steps": 40, "training.lbfgs_steps": 3, "training.eval_every": 20}
-    tiny = override_learning_config(small_learning, {**values, "training.batch_size": 16})
     path = tmp_path / "numerics.toml"
     path.write_text(
         'name = "numerics"\ngoal = "g"\n[budget]\ntrials_per_cell = 1\n[decision]\nself_consistency = 5.0\n'
@@ -166,18 +162,9 @@ def test_share_of_the_training_patients() -> None:
 
 
 def test_learning_curve(
-    small_config: DataConfig, small_learning: LearningConfig, tmp_path: Path, drawn: dict[str, Figure]
+    small_config: DataConfig, tiny: LearningConfig, tmp_path: Path, drawn: dict[str, Figure]
 ) -> None:
     """The best trial on growing shares: the runs see the patients of their share, and only those."""
-    tiny = override_learning_config(
-        small_learning,
-        {
-            "training.adam_steps": 40,
-            "training.lbfgs_steps": 3,
-            "training.eval_every": 20,
-            "training.batch_size": 16,
-        },
-    )
     text = (
         'name = "tiny"\ngoal = "a test"\n[budget]\ntrials = 1\ntime_limit = 600\n'
         '[space."training.learning_rate"]\nrole = "nuisance"\nkind = "log"\nlow = 1e-3\nhigh = 3e-2\n'

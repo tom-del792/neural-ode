@@ -28,7 +28,7 @@ from hybridode.tuning.fit import is_trainable
 from hybridode.tuning.objective import objective
 from hybridode.tuning.train import train
 
-from .conftest import write_network
+from .conftest import falling_loss, write_network
 
 SOURCE = "network.toml"
 
@@ -39,9 +39,9 @@ def latent_network(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return write_network(
         tmp_path_factory.mktemp("latent"),
         SOURCE,
-        adam_steps=900,
-        lbfgs_steps=30,
-        eval_every=100,
+        adam_steps=30,
+        lbfgs_steps=3,
+        eval_every=5,
         batch_size=16,
         loss='"mse"',
         horizons="[0.25, 0.5, 1.0]",
@@ -157,29 +157,29 @@ def test_latent_size_must_be_at_least_one(latent_network: Path, tmp_path: Path) 
 
 
 def test_latent_run(small_config: DataConfig, latent_learning: LearningConfig, runs: Path) -> None:
-    """Training, saving, loading and evaluating a run: the files, the folder and the accuracy."""
+    """Training, saving, loading and evaluating a run: the files, the folder and the falling loss."""
     run = train(small_config, latent_learning, variant="e_latent_ode")
     assert run.parent == runs / small_config.name / latent_learning.name / "e_latent_ode"
     record = json.loads((run / "run.json").read_text())
     assert record["variant"] == "e_latent_ode" and "output" not in record
     assert {path.name for path in run.iterdir()} >= {"weights.eqx", "log.csv", "metrics.json", "learning.png"}
     metrics = json.loads((run / "metrics.json").read_text())
-    # the initial value and five parameters vary: held-out patients are predicted roughly
-    for name in ("C", "E"):
-        assert metrics["valid"]["observables"][name]["r2_truth"] > 0.6, name
+    assert all(np.isfinite(values["r2_truth"]) for values in metrics["valid"]["observables"].values())
+    first, last = falling_loss(run)
+    assert last < 0.9 * first
     assert isinstance(load(run)[3], TrainedModel)
     (run / "metrics.json").unlink()
     assert diagnose(run) == metrics
     # the three horizons run one after the other and the last ends with L-BFGS on the whole curve
     steps = [int(line.split(",")[0]) for line in (run / "log.csv").read_text().splitlines()[1:]]
-    assert steps == sorted(steps) and steps[-1] == latent_learning.training.adam_steps + 30
+    assert steps == sorted(steps) and steps[-1] == latent_learning.training.adam_steps + 3
     assert (run / "log.csv").read_text().splitlines()[-1].split(",")[1] == "lbfgs"
 
 
 def test_command_line(
-    small_data: Path, latent_network: Path, runs: Path, capsys: pytest.CaptureFixture
+    small_data: Path, mini_network: Path, runs: Path, capsys: pytest.CaptureFixture
 ) -> None:
-    main(["train", str(small_data), str(latent_network), "--variant", "e_latent_ode"])
+    main(["train", str(small_data), str(mini_network), "--variant", "e_latent_ode"])
     assert "r2_truth" in capsys.readouterr().out
     (run,) = (runs / "absorption" / "network" / "e_latent_ode").iterdir()
     main(["evaluate", str(run)])

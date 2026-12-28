@@ -283,13 +283,6 @@ def test_classify() -> None:
     assert classify(ValueError("a bug")) is None
 
 
-@pytest.fixture(scope="module")
-def tiny(small_learning: LearningConfig) -> LearningConfig:
-    """A training which takes seconds: the base of the studies of the tests."""
-    values = {"training.adam_steps": 40, "training.lbfgs_steps": 3, "training.eval_every": 20}
-    return override_learning_config(small_learning, {**values, "training.batch_size": 16})
-
-
 def _study(tmp_path: Path, **budget: object) -> TuningConfig:
     space = (
         '[space."training.learning_rate"]\nrole = "nuisance"\nkind = "log"\nlow = 1e-3\nhigh = 3e-2\n'

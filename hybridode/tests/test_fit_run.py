@@ -1,6 +1,7 @@
 """The run of variant A on Lotka-Volterra: the rates fitted, or all known inputs and nothing to fit."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 
@@ -10,9 +11,11 @@ from hybridode.setup.io.runs import COVARIANCE_FILE
 from hybridode.tuning.fitting.run import fit_run, reference_run
 
 
-def test_with_the_rates_fitted_the_parameters_are_reconstructed(lotka_config: DataConfig) -> None:
+def test_with_the_rates_fitted_the_parameters_are_reconstructed(
+    lotka_config: DataConfig, fitted_lotka_a: Path
+) -> None:
     assert not lotka_config.vary_parameters and len(lotka_config.fit_parameters) == 4
-    run = fit_run(lotka_config, n_starts=2, max_iterations=20)
+    run = fitted_lotka_a
     record = json.loads((run / "run.json").read_text())["fit"]
     assert set(record["estimates"]) == set(lotka_config.fit_parameters) and record["starts"] == 2
     assert (run / COVARIANCE_FILE).is_file() and (run / "validation.json").is_file()

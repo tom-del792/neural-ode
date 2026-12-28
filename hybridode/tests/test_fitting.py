@@ -339,7 +339,7 @@ def test_variant_a_is_fitted_into_a_run(
 ) -> None:
     """`--variant a_mechanistic`: a run directory with the record of the other variants, and the decision."""
     arguments = ["train", str(small_data), "--variant", "a_mechanistic"]
-    main([*arguments, "--fit", "--starts", "2", "--iterations", "30"])
+    main([*arguments, "--fit", "--starts", "2", "--iterations", "15"])
     assert '"holds"' in capsys.readouterr().out
     # A has no network: no network file is asked for, none is written, and the folder has no network in it
     (run,) = (runs / "absorption" / "a_mechanistic").iterdir()

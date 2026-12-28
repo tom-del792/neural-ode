@@ -1,23 +1,42 @@
-"""Shared fixtures: the configurations of `configs/`, and a small run which trains in seconds."""
+"""Shared fixtures: the configurations of `configs/`, small data and small runs of A and B.
 
+What many tests start from is made once per worker of pytest-xdist and copied into the directory of a test:
+the datasets with the spread of their population, the trained and the evaluated run of B, and the fitted
+runs of A. A test may change its copy. The tests check the software, not how well a model does, so their
+trainings have a few steps (`tiny`, `mini_network`); the run of B is the one which has to learn the data.
+
+A test marked `empty_runs` starts without the datasets, one marked `real_figures` renders its figures.
+"""
+
+import base64
 import dataclasses
 import json
 import re
+import shutil
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
+import jax
 import numpy as np
 import pytest
 from matplotlib.figure import Figure
 
 from hybridode.data.config import DataConfig, read_data_config
 from hybridode.data.dataset import REFERENCE_ENV, SyntheticData, generate_data
-from hybridode.data.io import RUNS_ENV
+from hybridode.data.io import RUNS_ENV, dataset, reference_scale
 from hybridode.data.studies import STUDIES_ENV, StudiesConfig, read_studies_config
+from hybridode.evaluation.evaluate import evaluate
 from hybridode.reporting.pdf import NO_PDF_ENV
 from hybridode.reporting.summary_report import REPORTS_ENV
 from hybridode.setup.blocks.plotting import save_figure
-from hybridode.setup.config import LearningConfig, read_learning_config
+from hybridode.setup.config import LearningConfig, override_learning_config, read_learning_config
+from hybridode.tuning.fitting.run import fit_run
 from hybridode.tuning.train import train
+
+# the workers compile the same programs: they share what XLA made of them, also with the next run
+jax.config.update("jax_compilation_cache_dir", str(Path(__file__).parents[1] / ".pytest_cache" / "jax"))
+jax.config.update("jax_persistent_cache_min_compile_time_secs", 0.2)
 
 CONFIGS = Path(__file__).parents[1] / "configs"
 #: the six files of `configs/` are flat: the three systems, the network, the tuning and the evaluation
@@ -27,6 +46,12 @@ SYSTEMS = ("absorption", "apixaban", "lotka_volterra")
 SMALL_TIMES = "[0, 5, 10, 20, 30, 45, 60, 90, 120, 180, 240]"
 ABSORPTION_SBML = Path(__file__).parents[2] / "docs" / "content" / "examples" / "absorption.xml"
 LOTKA_VOLTERRA_SBML = ABSORPTION_SBML.with_name("lotka_volterra.xml")
+
+
+#: a valid image of one pixel, which stands for the figures no test looks at
+PIXEL = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4//8/AwAI/AL+p5qgoAAAAABJRU5ErkJggg=="
+)
 
 
 def _copy(source: Path, directory: Path, values: dict[str, object], sbml: Path = ABSORPTION_SBML) -> Path:
@@ -56,20 +81,33 @@ def write_network(directory: Path, source: str = "network.toml", **values: objec
     return _copy(NETWORKS / source, directory, values)
 
 
-@pytest.fixture(autouse=True)
-def runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Every test writes its generated files into its own directory.
+def _environment(patch: pytest.MonkeyPatch, directory: Path, figures: bool = False) -> Path:
+    """Sends the generated files below `directory`, with the budget of the tests; returns the runs.
 
-    The reference sample which gives the spread of the population is small here: every test has its own
-    directory and would simulate the 5000 patients of the real one again.
+    Variables, not patches, because they also reach the kernel of a notebook, which is another process.
+    Without `figures` a figure is drawn but not rendered, which takes most of the time of an evaluation:
+    its file is an image of one pixel. No PDF is printed, `test_reporting.py` asks for one.
     """
-    directory = tmp_path / "runs"
-    monkeypatch.setenv(RUNS_ENV, str(directory))
-    monkeypatch.setenv(REPORTS_ENV, str(tmp_path / "reports"))
-    # variables, not patches: they also reach the kernel of a notebook, which is another process.
-    # A PDF of every report would take most of the time, `test_reporting.py` prints one
-    monkeypatch.setenv(NO_PDF_ENV, "1")
-    monkeypatch.setenv(REFERENCE_ENV, "32")
+    runs = directory / "runs"
+    patch.setenv(RUNS_ENV, str(runs))
+    patch.setenv(REPORTS_ENV, str(directory / "reports"))
+    patch.setenv(REFERENCE_ENV, "32")
+    patch.setenv(NO_PDF_ENV, "1")
+    if not figures:
+        patch.setattr(Figure, "savefig", lambda _figure, path, **_options: Path(path).write_bytes(PIXEL))
+    return runs
+
+
+@pytest.fixture(autouse=True)
+def runs(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Every test writes its generated files into its own directory, which has the datasets it uses."""
+    marked = request.node.get_closest_marker
+    figures = marked("real_figures") is not None or "drawn" in request.fixturenames
+    directory = _environment(monkeypatch, tmp_path, figures)
+    if marked("empty_runs") is None:
+        for data, template in (("small_data", "small_datasets"), ("lotka_config", "lotka_datasets")):
+            if data in request.fixturenames:
+                shutil.copytree(request.getfixturevalue(template), directory, dirs_exist_ok=True)
     return directory
 
 
@@ -88,6 +126,14 @@ def small_network(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture(scope="session")
+def mini_network(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The network file for the command line: the least training there is."""
+    return write_network(
+        tmp_path_factory.mktemp("mini"), adam_steps=4, lbfgs_steps=1, eval_every=2, batch_size=16
+    )
+
+
+@pytest.fixture(scope="session")
 def small_config(small_data: Path) -> DataConfig:
     return read_data_config(small_data)
 
@@ -95,6 +141,13 @@ def small_config(small_data: Path) -> DataConfig:
 @pytest.fixture(scope="session")
 def small_learning(small_network: Path) -> LearningConfig:
     return read_learning_config(small_network)
+
+
+@pytest.fixture(scope="session")
+def tiny(small_learning: LearningConfig) -> LearningConfig:
+    """A training of a few steps, for tests of what happens before and after it."""
+    values = {"training.adam_steps": 8, "training.lbfgs_steps": 1, "training.eval_every": 4}
+    return override_learning_config(small_learning, values)
 
 
 @pytest.fixture(scope="session")
@@ -107,6 +160,7 @@ FIGURE_MODULES = (
     "hybridode.evaluation.figures",
     "hybridode.evaluation.plots",
     "hybridode.evaluation.fit_plots",
+    "hybridode.evaluation.uncertainty",
     "hybridode.tuning.fitting.plots",
     "hybridode.tuning.diagnostics",
     "hybridode.tuning.learning_curve",
@@ -296,7 +350,101 @@ def made_up(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> StudiesConfig:
     return read_studies_config(path)
 
 
+# the runs which many tests start from, made once per worker and copied
+
+
+@contextmanager
+def _template(tmp_path_factory: pytest.TempPathFactory, *sources: Path) -> Iterator[Path]:
+    """A runs directory with a copy of `sources`, into which the block writes with the budget of the tests."""
+    with pytest.MonkeyPatch.context() as patch:
+        runs = _environment(patch, tmp_path_factory.mktemp("template"))
+        for source in sources:
+            shutil.copytree(source, runs, dirs_exist_ok=True)
+        yield runs
+
+
+def _only_run(template: Path, runs: Path, variant: str) -> Path:
+    """Copies a template into the runs of a test; returns its run of `variant`."""
+    shutil.copytree(template, runs, dirs_exist_ok=True)
+    (record,) = template.glob(f"**/{variant}/*/run.json")
+    return runs / record.parent.relative_to(template)
+
+
+@pytest.fixture(scope="session")
+def small_datasets(tmp_path_factory: pytest.TempPathFactory, small_config: DataConfig) -> Path:
+    with _template(tmp_path_factory) as template:
+        dataset(small_config)
+        reference_scale(small_config)
+    return template
+
+
+@pytest.fixture(scope="session")
+def lotka_datasets(tmp_path_factory: pytest.TempPathFactory, lotka_config: DataConfig) -> Path:
+    with _template(tmp_path_factory) as template:
+        dataset(lotka_config)
+        reference_scale(lotka_config)
+    return template
+
+
+@pytest.fixture(scope="session")
+def trained_b(
+    tmp_path_factory: pytest.TempPathFactory,
+    small_datasets: Path,
+    small_config: DataConfig,
+    small_learning: LearningConfig,
+) -> Path:
+    with _template(tmp_path_factory, small_datasets) as template:
+        train(small_config, small_learning, variant="b_simple_nn")
+    return template
+
+
+@pytest.fixture(scope="session")
+def evaluated_b(tmp_path_factory: pytest.TempPathFactory, trained_b: Path) -> Path:
+    with _template(tmp_path_factory, trained_b) as template:
+        evaluate(_only_run(trained_b, template, "b_simple_nn"))
+    return template
+
+
+@pytest.fixture(scope="session")
+def small_a(tmp_path_factory: pytest.TempPathFactory, small_datasets: Path, small_config: DataConfig) -> Path:
+    with _template(tmp_path_factory, small_datasets) as template:
+        evaluate(fit_run(small_config, n_starts=2, max_iterations=15))
+    return template
+
+
+@pytest.fixture(scope="session")
+def lotka_a(tmp_path_factory: pytest.TempPathFactory, lotka_datasets: Path, lotka_config: DataConfig) -> Path:
+    with _template(tmp_path_factory, lotka_datasets) as template:
+        evaluate(fit_run(lotka_config, n_starts=2, max_iterations=20))
+    return template
+
+
 @pytest.fixture
-def run(small_config: DataConfig, small_learning: LearningConfig) -> Path:
-    """A trained and diagnosed run of variant B on the small data."""
-    return train(small_config, small_learning, variant="b_simple_nn")
+def run(trained_b: Path, runs: Path) -> Path:
+    """A trained and diagnosed run of variant B on the small data, which has learned them."""
+    return _only_run(trained_b, runs, "b_simple_nn")
+
+
+@pytest.fixture
+def evaluated_run(evaluated_b: Path, runs: Path) -> Path:
+    """The same run after its evaluation on the test patients, without a fit of A to compare with."""
+    return _only_run(evaluated_b, runs, "b_simple_nn")
+
+
+@pytest.fixture
+def fitted_a(small_a: Path, runs: Path) -> Path:
+    """A fitted and evaluated run of variant A on the small data."""
+    return _only_run(small_a, runs, "a_mechanistic")
+
+
+@pytest.fixture
+def fitted_lotka_a(lotka_a: Path, runs: Path) -> Path:
+    """A fitted and evaluated run of variant A on Lotka-Volterra."""
+    return _only_run(lotka_a, runs, "a_mechanistic")
+
+
+def falling_loss(run: Path) -> tuple[float, float]:
+    """The first and the last training loss of the last stage of a run, in which its times stay the same."""
+    rows = [line.split(",") for line in (run / "log.csv").read_text().splitlines()[1:]]
+    first = max(i for i, row in enumerate(rows) if i == 0 or row[0] == rows[i - 1][0])
+    return float(rows[first][2]), float(rows[-1][2])
