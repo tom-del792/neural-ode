@@ -63,14 +63,14 @@ The tests lie in the folders of the package they test. All of them but the apixa
 
 ## Documentation
 
-The documentation lives in `docs/`: the pages in `docs/content/`, the configuration `docs/zensical.toml` and the tools in `docs/pyproject.toml` with their `uv.lock`. It is built with [zensical](https://zensical.org); the API reference is rendered from the docstrings by [mkdocstrings](https://mkdocstrings.github.io/python/), which reads the sources statically. From `docs/`:
+The documentation lives in `docs/`: the pages in `docs/content/`, the configuration `docs/zensical.toml` and the tools in `docs/pyproject.toml` with their `uv.lock`. It is built with [zensical](https://zensical.org); the API reference is rendered from the docstrings by [mkdocstrings](https://mkdocstrings.github.io/python/), which reads the sources statically. A module appears there by a line `::: <module>` on a page of `docs/content/api/`; `docs/tests/test_api_reference.py` fails for a module without one and for a line without its module. From `docs/`:
 
 ```bash
 uv sync                              # zensical and mkdocstrings
 uv run zensical serve                # live preview on http://localhost:8000
 sh walkthroughs.sh                   # the walk-through pages, from the notebooks of the modules
 uv run python chapters.py            # the pages of the methodology chapters
-uv run python -m unittest discover tests   # tests of chapters.py and publish_results.py
+uv run python -m unittest discover tests   # tests of the build scripts and of the API reference
 uv run zensical build --strict       # the site in docs/site/, a broken link fails
 ```
 
