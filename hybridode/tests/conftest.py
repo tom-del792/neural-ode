@@ -165,7 +165,7 @@ FIGURE_MODULES = (
     "hybridode.tuning.diagnostics",
     "hybridode.tuning.learning_curve",
     "hybridode.tuning.study_plots",
-    "hybridode.reporting.summary_plots",
+    "hybridode.evaluation.summary_plots",
 )
 
 

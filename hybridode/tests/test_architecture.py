@@ -92,6 +92,17 @@ def test_a_module_of_setup_imports_only_downwards(path: Path) -> None:
             assert LAYERS.index(parts[2]) <= mine, f"{relative} imports {name}, a layer above it"
 
 
+@pytest.mark.parametrize(
+    "path",
+    [path for path in FILES if path.parent.name == "reporting"],
+    ids=lambda path: path.name,
+)
+def test_no_module_of_reporting_draws(path: Path) -> None:
+    """`reporting/` writes documents: the figures are drawn in `tuning/` and `evaluation/` and put in."""
+    drawing = [name for name in _imports(path) if name.split(".")[0] in ("matplotlib", "seaborn")]
+    assert drawing == [], f"{path.name} imports {drawing}"
+
+
 def test_the_layers_are_the_folders_of_setup() -> None:
     folders = {path.name for path in SETUP.iterdir() if path.is_dir() and path.name != "__pycache__"}
     assert folders == set(LAYERS) - {"config"}

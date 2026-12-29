@@ -10,8 +10,6 @@ The report of a variant, written once the setting is chosen: the study and the f
 
 ::: hybridode.reporting.comparison
 
-::: hybridode.reporting.summary_plots
-
 ::: hybridode.reporting.text
 
 ::: hybridode.reporting.pdf

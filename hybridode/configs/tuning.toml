@@ -162,3 +162,105 @@ role = "nuisance"
 kind = "log"
 low = 1e-6
 high = 1e-2
+
+# The figures of a study and how to read them, as `configs/evaluation.toml` holds those of a report:
+# `reporting` writes no prose of its own, it fills the placeholders of these texts. `label` is the file of
+# the figure without its suffix; the entries `axis*` are the sentences of the figure of one quantity, put
+# together from what that figure holds (`figures.json` of the study, `tuning.study_plots.plot_study`).
+# The placeholders are `{study}` the round, `{key}` the quantity, `{loss}` the objective of the trial on
+# the envelope, `{band}` the number of seeds of the equivalence band and `{failed}` the kinds of failure.
+
+[[figures]]
+label = "learning-curves"
+caption = "learning curve of every trial"
+description = """
+One panel per trial, the loss over the steps of its training: blue the training patients, orange the \
+validation patients. A pair of lines which falls and then lies flat is a training which converged; a \
+validation line which rises again while the training line falls is a trial which is learning the \
+training patients by heart, and a panel which says `failed` is a trial which did not finish.\
+"""
+
+[[figures]]
+label = "grad-norm"
+caption = "norm of the gradient of every trial before clipping"
+description = """
+One line per trial on a logarithmic axis, the dark one the best or the chosen trial. A norm which falls \
+or stays level is a stable training; one which grows with the steps or jumps by decades marks a stiff or \
+unstable problem, which the loss alone does not show.\
+"""
+
+[[figures]]
+label = "noise-parameters"
+caption = "learned error model of every trial against the noise of the data"
+description = """
+One row per observable, the additive part left and the proportional part right, against the number of \
+the trial: blue circles are the trials whose noise the study let free, grey squares those whose noise it \
+fixed, the orange star is the best trial and the orange dashed line the true noise of the data. A free \
+error model near that line has found the noise; far above it the model hides its own error in the \
+noise, far below it is overconfident.\
+"""
+
+[[figures]]
+label = "learning-curve-data"
+caption = "Loss over the number of training patients"
+description = """
+The loss of the chosen trial over the share of the training patients it was trained on, the training \
+patients blue and the validation patients orange, with the spread over the seeds. A validation loss \
+which still falls at the right edge is a model which more data would improve; one which lies flat is a \
+model which the data no longer limit.\
+"""
+
+[[figures]]
+label = "axis"
+caption = "selection loss of the trials over {key}"
+description = """
+The grey points are the finished trials: their selection loss on the validation patients, which is what \
+the setting was chosen by, over the values of the quantity (left axis).\
+"""
+
+[[figures]]
+label = "axis-unknown"
+description = """
+Where the quantity is scientific the blue line is the lower envelope, the best trial of every value, \
+and the blue band the equivalence band of the repeated best trial; failed trials sit on the upper edge \
+as orange crosses. The legend below the figure names every element which this figure holds.\
+"""
+
+[[figures]]
+label = "axis-scientific"
+description = """
+The quantity is scientific, so the blue line is the lower envelope: the best trial of every value, \
+which is what the values are compared by, because the mean over the nuisance values would punish a \
+value whose nuisance space is harder to hit.\
+"""
+
+[[figures]]
+label = "axis-nuisance"
+description = """
+The quantity is a nuisance quantity: it is sampled so that the scientific values are judged at their \
+own best setting, and the figure is read as a check that the range was wide enough and that the loss \
+does not sit at its edge, not as a result of its own.\
+"""
+
+[[figures]]
+label = "axis-band"
+description = """
+The blue band is the equivalence band, one standard deviation of the best trial over {band} seeds: \
+values whose envelope lies inside it are not distinguishable.\
+"""
+
+[[figures]]
+label = "axis-objective"
+description = """
+The right axis carries the objective of the checkpoint of the trial on the envelope, the {loss} which \
+was trained, as an orange dashed line with squares for the training patients and a dark dotted line \
+with diamonds for the validation patients; it is not the selection loss of the left axis, and the two \
+are read apart.\
+"""
+
+[[figures]]
+label = "axis-failed"
+description = """
+The orange crosses on the upper edge are the trials which failed ({failed}); they have no loss and are \
+placed there, not at a value.\
+"""

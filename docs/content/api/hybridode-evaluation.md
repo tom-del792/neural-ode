@@ -37,3 +37,5 @@ The final assessment on the test patients, with the evaluation protocol and the 
 ::: hybridode.evaluation.figures
 
 ::: hybridode.evaluation.plots
+
+::: hybridode.evaluation.summary_plots

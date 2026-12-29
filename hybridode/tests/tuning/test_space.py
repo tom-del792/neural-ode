@@ -1,15 +1,19 @@
 """The roles of a study: scientific cells enumerated, one nuisance sequence for every cell, guards."""
 
+from pathlib import Path
+
 import pytest
 
 from hybridode.data.config import ConfigError
 from hybridode.tuning.space import (
+    FIGURE_LABELS,
     applicable,
     cells,
     n_trials,
     override_budget,
     parse_tuning_config,
     plan,
+    read_tuning_figures,
     sample,
 )
 from hybridode.tuning.study import envelope
@@ -240,3 +244,26 @@ def test_the_envelope_is_the_best_trial_of_each_cell() -> None:
     assert (first["best"], first["trials"], first["failed"]) == (0.2, 2, 0)
     assert (second["best"], second["trials"], second["failed"]) == (0.4, 3, 2)
     assert envelope({"trials": [{"status": "failed"}]})[0]["best"] is None
+
+
+def test_the_figures_of_a_study_are_read_from_the_file_of_the_rounds() -> None:
+    """Every figure of a study and every sentence of an axis figure is a text of `configs/tuning.toml`."""
+    figures = read_tuning_figures()
+    assert set(figures) == set(FIGURE_LABELS)
+    assert "{key}" in figures["axis"].caption and "{band}" in figures["axis-band"].description
+    assert all(figure.description for figure in figures.values())
+    # the figures of a study which have a file of their own carry a title as well
+    assert all(figures[label].caption for label in ("learning-curves", "grad-norm", "noise-parameters"))
+
+
+def test_a_file_without_the_figures_of_a_study_is_an_error(tmp_path: Path) -> None:
+    """A file of rounds which lost its texts is a broken repository, not a report without descriptions."""
+    path = tmp_path / "tuning.toml"
+    path.write_text("[budget]\ntime_limit = 1\n")
+    with pytest.raises(ConfigError, match="are missing"):
+        read_tuning_figures(path)
+    path.write_text('[[figures]]\nlabel = "axis"\ndescription = ""\n')
+    with pytest.raises(ConfigError, match="without a description"):
+        read_tuning_figures(path)
+    with pytest.raises(ConfigError, match="does not exist"):
+        read_tuning_figures(tmp_path / "nowhere.toml")

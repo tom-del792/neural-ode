@@ -21,7 +21,7 @@ from hybridode.tuning.fitting.run import reference_run
 from hybridode.tuning.learning_curve import learning_curve
 from hybridode.tuning.record import write_record
 from hybridode.tuning.repeat import repeat
-from hybridode.tuning.space import read_tuning_config
+from hybridode.tuning.space import read_tuning_config, read_tuning_figures
 from hybridode.tuning.study import run_study
 from hybridode.tuning.study_plots import plot_study
 from tests.reporting.conftest import SEEDS, clock, final_runs
@@ -174,6 +174,14 @@ def test_report_with_two_studies(small_config: DataConfig, tiny: LearningConfig,
         assert (report.parent / f"{label}.png").is_file(), label
         assert f"]({label}.png)" in text, label
     assert (report.parent / "learning-curve-data.png").is_file()
+    # the texts of the figures come from `configs/tuning.toml`, with every placeholder filled
+    texts = read_tuning_figures()
+    assert texts["learning-curves"].description in text
+    assert texts["axis"].caption.format(key="training.learning_rate") in text
+    assert "{" not in text.split("### Figures")[0].split("### Launch record 1:")[1]
+    # a nuisance quantity is read as a check of its range, not as a result
+    nuisance = texts["axis-nuisance"].description
+    assert nuisance in text and texts["axis-scientific"].description not in text
     # the table of a measure reads mean +- std for the three parts of the split
     row = next(
         line

@@ -18,6 +18,7 @@ import math
 import re
 import tomllib
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -148,6 +149,63 @@ class TuningConfig:
 #: are shared with the top level of the file
 ROUND_TABLES = ("budget", "fixed", "space", "decision", "arms")
 SHARED_TABLES = ("budget", "fixed", "space")
+#: the file of the rounds of the repository, next to the data files in `configs/`
+TUNING_PATH = Path(__file__).resolve().parents[3] / "configs" / "tuning.toml"
+#: the figures a study has, and the sentences which make the text of the figure of one quantity
+FIGURE_LABELS = (
+    "learning-curves",
+    "grad-norm",
+    "noise-parameters",
+    "learning-curve-data",
+    "axis",
+    "axis-unknown",
+    "axis-scientific",
+    "axis-nuisance",
+    "axis-band",
+    "axis-objective",
+    "axis-failed",
+)
+
+
+@dataclass(frozen=True)
+class TuningFigureSpec:
+    """How a figure of a study is named and read, from `[[figures]]` of `configs/tuning.toml`.
+
+    Attributes:
+        label: The file of the figure without its suffix, or the part of a text which it names.
+        caption: Its title, with `{key}` for the quantity it draws; empty where it is a part of a text.
+        description: How to read it, with the placeholders `{key}`, `{loss}`, `{band}` and `{failed}`.
+    """
+
+    label: str
+    caption: str
+    description: str
+
+
+@cache
+def read_tuning_figures(path: Path | None = None) -> dict[str, TuningFigureSpec]:
+    """The figures of a study and how to read them, by their label; by default the file of the repository.
+
+    Raises:
+        ConfigError: The file does not exist, a figure is listed twice or says not how to read it, or one
+            of `FIGURE_LABELS` is missing.
+    """
+    path = TUNING_PATH if path is None else Path(path)
+    if not path.is_file():
+        raise ConfigError(f"{path} does not exist: pass the tuning file `configs/tuning.toml`")
+    tables = tomllib.loads(path.read_text()).get("figures", [])
+    figures = {}
+    for table in tables:
+        figure = TuningFigureSpec(
+            str(table["label"]), str(table.get("caption", "")).strip(), str(table["description"]).strip()
+        )
+        if figure.label in figures or not figure.description:
+            raise ConfigError(f"[[figures]] {figure.label}: listed twice or without a description")
+        figures[figure.label] = figure
+    missing = [label for label in FIGURE_LABELS if label not in figures]
+    if missing:
+        raise ConfigError(f"[[figures]] of {path.name}: {missing} are missing")
+    return figures
 
 
 def read_tuning_config(path: Path, name: str | None = None) -> TuningConfig:

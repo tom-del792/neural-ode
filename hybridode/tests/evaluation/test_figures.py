@@ -1,6 +1,5 @@
 """The figures of where and how a model is wrong: their numbers by hand, and what each one holds."""
 
-import json
 from dataclasses import replace
 from pathlib import Path
 
@@ -19,7 +18,6 @@ from hybridode.evaluation.figures import (
     plot_latent_inputs,
     plot_pkpd_parity,
     plot_scans,
-    plot_seed_spread,
     plot_structure_diagnostics,
     plot_violations,
     scan_inputs,
@@ -177,28 +175,6 @@ def test_the_error_over_time_has_no_noise_line_where_the_data_are_the_truth(
     assert noisy[0].get_legend() is not None and clean[0].get_legend() is None
 
 
-def test_the_seed_spread_leaves_out_a_measure_which_no_run_holds(
-    synthetic: SyntheticData, tmp_path: Path, drawn: dict[str, Figure]
-) -> None:
-    """Without noise there is no floor to beat: the skill against it is `nan` and is no panel."""
-    runs = []
-    for k in range(2):
-        run = tmp_path / f"clean{k}"
-        run.mkdir()
-        observables = {
-            name: {"nrmse_truth": 0.1 * (k + 1), "nrmse_curve": 0.2, "skill_data": float("nan")}
-            for name in synthetic.y_names
-        }
-        (run / "metrics.json").write_text(json.dumps({"test": {"observables": observables}}))
-        runs.append(run)
-    plot_seed_spread(tmp_path / "seeds.png", runs, "t")
-    axes = drawn["seeds.png"].axes
-    assert [axis.get_title(loc="left") for axis in axes] == [
-        "RMSE / spread, measured points",
-        "RMSE / spread, curve",
-    ]
-
-
 def test_the_figures_hold_every_observable(
     synthetic: SyntheticData, tmp_path: Path, drawn: dict[str, Figure]
 ) -> None:
@@ -234,30 +210,6 @@ def test_the_figures_hold_every_observable(
         f"{name}: {measure}" for name in names for measure in ("AUC", "Cmax", "tmax")
     ]
     assert all(len(axis.collections[0].get_offsets()) == len(synthetic.x) for axis in parity)
-
-
-def test_the_seed_spread_has_a_point_per_run_and_observable(
-    synthetic: SyntheticData, tmp_path: Path, drawn: dict[str, Figure]
-) -> None:
-    runs = []
-    for k in range(3):
-        run = tmp_path / f"run{k}"
-        run.mkdir()
-        observables = {
-            name: {"nrmse_truth": 0.1 * (k + 1), "nrmse_curve": 0.2, "skill_data": 0.9}
-            for name in synthetic.y_names
-        }
-        (run / "metrics.json").write_text(json.dumps({"test": {"observables": observables}}))
-        runs.append(run)
-    plot_seed_spread(tmp_path / "seeds.png", runs, "t")
-    axes = drawn["seeds.png"].axes
-    assert len(axes) == 3  # the three measures
-    for axis in axes:
-        assert [label.get_text() for label in axis.get_xticklabels()] == list(synthetic.y_names)
-        assert all(len(points.get_offsets()) == 3 for points in axis.collections)
-        assert len(axis.collections) == len(synthetic.y_names)
-    # the mean line of the first measure lies at the mean of the three runs
-    assert np.allclose(sorted({line.get_ydata()[0] for line in axes[0].lines}), 0.2)
 
 
 def test_every_figure_shows_all_fifteen_observables(

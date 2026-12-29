@@ -1,11 +1,13 @@
-"""The figures which only the summary report has: what the final runs say together, from their numbers.
+"""The figures over the final runs together: what the seeds say, from their numbers alone.
 
-Every figure here is drawn from the summary of the runs (`evaluation.summary.summarize`) and from the
-protocol, never from a model: the error on the parts of the split, the error on the three domains and the
-checks of the solver and of the intervals against the thresholds of the claims. The figures which need the
-models themselves are those of the extrapolation (`evaluation.extrapolation`).
+Every figure here is drawn from the metrics of the runs (`evaluation.summary.summarize`, `metrics.json`)
+and from the protocol, never from a model: the error on the parts of the split, the error of every seed,
+the error on the three domains and the checks of the solver and of the intervals against the thresholds
+of the claims. The figures which need the models themselves are those of the extrapolation
+(`evaluation.extrapolation`); `reporting` draws nothing and only puts the finished files into a report.
 """
 
+import json
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -14,6 +16,7 @@ from matplotlib.figure import Figure
 
 from hybridode.data.dataset import TEST, TRAIN, VALID
 from hybridode.evaluation.protocol import Protocol
+from hybridode.setup.blocks.metrics import nan_mean
 from hybridode.setup.blocks.plotting import (
     INK,
     LIMIT,
@@ -26,6 +29,61 @@ from hybridode.setup.blocks.plotting import (
     save_figure,
     style_axis,
 )
+
+MEASURES = (
+    ("nrmse_truth", "RMSE / spread, measured points"),
+    ("nrmse_curve", "RMSE / spread, curve"),
+    ("skill_data", "skill against the noise floor"),
+)
+
+
+def plot_seed_spread(path: Path, runs: Sequence[Path], title: str) -> None:
+    """A measure on the test patients for every final run: how much of a number is the seed.
+
+    A page carries at most `PER_PAGE` observables on its axis, the others go to further pages
+    (`page_path`), so that the name of every observable stays readable.
+
+    Only the measures which some run holds are drawn: the skill against the noise floor is `nan` wherever
+    the data carry no noise (there is no floor to beat), so in the regime `noise_free` the figure has the
+    two panels of the error at the measured points and on the curve and no empty third one.
+
+    Args:
+        path: File of the figure; more observables than a page holds go to further pages.
+        runs: Evaluated runs of one setting with different seeds (`metrics.json` with the test patients).
+        title: Title of the figure.
+    """
+    records = [json.loads((run / "metrics.json").read_text())[TEST]["observables"] for run in runs]
+    names = list(records[0])
+    chosen = tuple(
+        measure
+        for measure in MEASURES
+        if np.isfinite(
+            np.asarray(
+                [record[name].get(measure[0], np.nan) for record in records for name in names], dtype=float
+            )
+        ).any()
+    )
+    if not chosen:
+        return
+    for page, shown in enumerate(pages(len(names))):
+        figure = Figure(figsize=(0.4 + max(3.2, 0.5 * len(shown)) * len(chosen), 2.8), layout="constrained")
+        axes = figure.subplots(1, len(chosen), squeeze=False)[0]
+        for axis, (key, label) in zip(axes, chosen, strict=True):
+            style_axis(axis)
+            for position, name in enumerate([names[k] for k in shown]):
+                values = np.asarray([record[name].get(key, np.nan) for record in records], dtype=float)
+                axis.scatter(
+                    np.full(len(values), position), values, s=14, color=NETWORK, alpha=0.7, linewidths=0
+                )
+                axis.plot(
+                    [position - 0.25, position + 0.25], [nan_mean(values)] * 2, color=MECHANISTIC, linewidth=2
+                )
+            labels = [names[k] for k in shown]
+            axis.set_xticks(range(len(labels)), labels, fontsize=7, rotation=45, ha="right")
+            axis.set_title(label, fontsize=8, color=INK, loc="left")
+        figure.suptitle(f"{title}, {len(runs)} runs", fontsize=10, color=INK, x=0.01, ha="left")
+        save_figure(figure, page_path(path, page))
+
 
 MEASURE = "nrmse_truth"
 #: panels per row, so that a page of 20 observables is four rows of five and stays readable
