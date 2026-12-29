@@ -85,8 +85,14 @@ CONTRACTS = {
 }
 
 #: the budget of each round of the tuning: trials, seconds per trial, seeds and (Adam, L-BFGS) steps, on a
-#: tiny scale
-TUNING = {"TRIALS": "2", "TIME_LIMIT": "900", "SEEDS": "2", "STEPS": "(60, 5)"}
+#: tiny scale; and no language model, so that a test run never calls the tool of the user
+TUNING = {
+    "TRIALS": "2",
+    "TIME_LIMIT": "900",
+    "SEEDS": "2",
+    "STEPS": "(60, 5)",
+    "LLM_CLI": "None",
+}
 #: seconds a cell may take. Generous, because the notebooks run in parallel with each other, and a cell
 #: which takes seconds alone can take minutes under that load.
 CELL_TIMEOUT = 5400
