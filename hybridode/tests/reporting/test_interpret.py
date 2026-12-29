@@ -15,6 +15,8 @@ from hybridode.reporting.interpret import (
     interpret_report,
 )
 
+#: a command which answers with its own arguments, to see what the command was called with
+ARGUMENTS = "import sys; print('# Report'); print('> ' + ' '.join(sys.argv[1:]))"
 #: a command which stands for the language model: it answers with the prompt inside a comment
 DUMMY = (
     "import sys; text = sys.stdin.read(); "
@@ -61,6 +63,15 @@ def test_a_command_is_started_by_its_path(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.delenv(NO_LLM_ENV, raising=False)
     monkeypatch.setenv(LLM_CLI_ENV, f'{Path(sys.executable).name} -c "{DUMMY}"')
     assert _command(None) == [str(Path(shutil.which(Path(sys.executable).name))), "-c", DUMMY]
+
+
+def test_the_model_is_handed_to_the_command(report: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A chosen model reaches the command as `--model <name>`, and the answer is still the report."""
+    monkeypatch.delenv(NO_LLM_ENV, raising=False)
+    monkeypatch.setenv(LLM_CLI_ENV, f'"{sys.executable}" -c "{ARGUMENTS}"')
+    path = interpret_report(report, model="claude-opus-5-6")
+    assert path is not None
+    assert "> --model claude-opus-5-6" in path.read_text()
 
 
 @pytest.mark.parametrize("command", ["", "a-command-which-no-machine-has -p"])

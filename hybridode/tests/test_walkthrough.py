@@ -38,7 +38,18 @@ STEPS = (
     "Report",
     "Summary",
 )
-BUDGET = ("DATA", "REGIME", "VARY_PARAMETERS", "TRIALS", "TIME_LIMIT", "SEEDS", "STEPS", "N_PATIENTS")
+BUDGET = (
+    "DATA",
+    "REGIME",
+    "VARY_PARAMETERS",
+    "TRIALS",
+    "TIME_LIMIT",
+    "SEEDS",
+    "STEPS",
+    "N_PATIENTS",
+    "LLM_CLI",
+    "LLM_MODEL",
+)
 #: the parameters and the headings of every notebook; a new notebook is added here
 CONTRACTS = {
     "walkthrough_a_mechanistic": (
