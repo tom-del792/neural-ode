@@ -90,7 +90,8 @@ def split_metrics(
     On top of `prediction_metrics` (with fold errors and coverage): the errors in AUC, Cmax and tmax,
     the share of negative predictions, the checks of the structure (`structure_checks`; `cumulative`
     names the observables which only accumulate), the negative log-likelihood per measurement, and the error
-    against the data of the model which generated the data (the noise floor) with the skill against it.
+    against the data of the model which generated the data (the noise floor) with the skill against it and
+    its fold errors (`fold_floor`), which say what a model cannot beat in the multiplicative measures.
     `scale` is the spread of the population which the normalized error and R2 relate to. The thresholds
     of the fold errors and of the coverage are those of `protocol`, by default the file of the repository.
     `reference` is the prediction of the fitted mechanistic model (variant A) on the same patients: with it
@@ -106,7 +107,8 @@ def split_metrics(
         protocol.layer1.fold_factors,
         protocol.layer1.coverage_sd,
     )
-    oracle = prediction_metrics(part.y_clean, part)
+    # the generating model itself against the measurements: the noise floor, which no model can beat
+    oracle = prediction_metrics(part.y_clean, part, floors, factors=protocol.layer1.fold_factors)
     fitted = None if reference is None else prediction_metrics(reference, part, scale=scale)["observables"]
     nll = mean_nll(prediction, part, *error_model) if error_model is not None else {}
     negative = negative_share(prediction, part)
@@ -119,6 +121,8 @@ def split_metrics(
             entry["nll"] = nll[name]
         entry["rmse_data_oracle"] = oracle["observables"][name]["rmse_data"]
         entry["skill_data"] = skill_score(entry["rmse_data"], entry["rmse_data_oracle"])
+        # the fold errors of the noise floor: what the generating model itself scores against the data
+        entry["fold_floor"] = oracle["observables"][name]["fold"]
         if fitted is not None:
             entry["rmse_truth_mechanistic"] = fitted[name]["rmse_truth"]
             entry["skill_truth_mechanistic"] = skill_score(entry["rmse_truth"], fitted[name]["rmse_truth"])

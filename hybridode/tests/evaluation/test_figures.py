@@ -97,6 +97,47 @@ def test_the_encoder_which_copies_an_input_is_explained_by_it(
     assert image.shape == (3, 2) and image[0, 0] == pytest.approx(1.0) and image[1, 0] == 0.0
 
 
+def test_the_error_over_time_has_no_noise_line_where_the_data_are_the_truth(
+    synthetic: SyntheticData, tmp_path: Path, drawn: dict[str, Figure]
+) -> None:
+    """In the regime `noise_free` the noise floor is zero at every time, a line which says nothing."""
+    prediction = synthetic.y_clean * 1.05
+    plot_error_over_time(tmp_path / "noisy.png", synthetic, prediction, "t")
+    noise_free = replace(synthetic, y=synthetic.y_clean)
+    plot_error_over_time(tmp_path / "clean.png", noise_free, prediction, "t")
+
+    noisy = [axis for axis in drawn["noisy.png"].axes if axis.get_visible()]
+    clean = [axis for axis in drawn["clean.png"].axes if axis.get_visible()]
+    assert all(len(axis.lines) == 2 for axis in noisy)
+    assert all(len(axis.lines) == 1 for axis in clean)
+    assert [line.get_label() for line in clean[0].lines] == ["model"]
+    assert noisy[0].get_ylabel() == "RMSE against the data"
+    assert clean[0].get_ylabel() == "RMSE against the truth"
+    assert noisy[0].get_legend() is not None and clean[0].get_legend() is None
+
+
+def test_the_seed_spread_leaves_out_a_measure_which_no_run_holds(
+    synthetic: SyntheticData, tmp_path: Path, drawn: dict[str, Figure]
+) -> None:
+    """Without noise there is no floor to beat: the skill against it is `nan` and is no panel."""
+    runs = []
+    for k in range(2):
+        run = tmp_path / f"clean{k}"
+        run.mkdir()
+        observables = {
+            name: {"nrmse_truth": 0.1 * (k + 1), "nrmse_curve": 0.2, "skill_data": float("nan")}
+            for name in synthetic.y_names
+        }
+        (run / "metrics.json").write_text(json.dumps({"test": {"observables": observables}}))
+        runs.append(run)
+    plot_seed_spread(tmp_path / "seeds.png", runs, "t")
+    axes = drawn["seeds.png"].axes
+    assert [axis.get_title(loc="left") for axis in axes] == [
+        "RMSE / spread, measured points",
+        "RMSE / spread, curve",
+    ]
+
+
 def test_the_figures_hold_every_observable(
     synthetic: SyntheticData, tmp_path: Path, drawn: dict[str, Figure]
 ) -> None:

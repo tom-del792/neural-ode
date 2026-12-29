@@ -202,7 +202,8 @@ reference = "observations"
 domain = "M"
 requires = "noisy"
 
-# --- layer 1, the fold errors against the measurements ---
+# --- layer 1, the fold errors against the measurements: left out where the measurements are the truth,
+# where they are the rows against the truth below ---
 [[metrics]]
 layer = 1
 label = "geometric mean fold error, GMFE (spread)"
@@ -211,6 +212,7 @@ group = "fold"
 format = ".3f"
 reference = "observations"
 domain = "M"
+requires = "noisy"
 
 [[metrics]]
 layer = 1
@@ -220,6 +222,7 @@ group = "fold"
 format = ".3f"
 reference = "observations"
 domain = "M"
+requires = "noisy"
 
 [[metrics]]
 layer = 1
@@ -230,6 +233,7 @@ values = "fold_factors"
 format = ".3f"
 reference = "observations"
 domain = "M"
+requires = "noisy"
 
 [[metrics]]
 layer = 1
@@ -239,6 +243,7 @@ group = "fold"
 format = ".4g"
 reference = "observations"
 domain = "M"
+requires = "noisy"
 
 [[metrics]]
 layer = 1
@@ -248,6 +253,7 @@ group = "fold"
 format = ".4g"
 reference = "observations"
 domain = "M"
+requires = "noisy"
 
 [[metrics]]
 layer = 1
@@ -257,6 +263,120 @@ group = "fold"
 format = "d"
 reference = "observations"
 domain = "M"
+requires = "noisy"
+
+
+# --- layer 1, the same fold errors against the noise-free truth: the only ones in the regime
+# `noise_free`, where the measurements are the truth ---
+
+[[metrics]]
+layer = 1
+label = "geometric mean fold error, GMFE (spread), against the truth"
+key = "gmfe"
+group = "fold_truth"
+format = ".3f"
+reference = "truth"
+domain = "M"
+
+[[metrics]]
+layer = 1
+label = "average fold error, AFE (bias), against the truth"
+key = "afe"
+group = "fold_truth"
+format = ".3f"
+reference = "truth"
+domain = "M"
+
+[[metrics]]
+layer = 1
+label = "share within {value:g}-fold, against the truth"
+key = "within_{value:g}"
+group = "fold_truth"
+values = "fold_factors"
+format = ".3f"
+reference = "truth"
+domain = "M"
+
+[[metrics]]
+layer = 1
+label = "RMSE of the logarithms, against the truth"
+key = "log_rmse"
+group = "fold_truth"
+format = ".4g"
+reference = "truth"
+domain = "M"
+
+[[metrics]]
+layer = 1
+label = "normalized absolute error, against the truth"
+key = "nae"
+group = "fold_truth"
+format = ".4g"
+reference = "truth"
+domain = "M"
+
+[[metrics]]
+layer = 1
+label = "points in the fold errors against the truth"
+key = "n"
+group = "fold_truth"
+format = "d"
+reference = "truth"
+domain = "M"
+
+# --- layer 1, the fold errors of the generating model itself against the measurements: the noise
+# floor of the multiplicative measures, which no model can beat ---
+
+[[metrics]]
+layer = 1
+label = "geometric mean fold error, GMFE (spread), of the noise floor"
+key = "gmfe"
+group = "fold_floor"
+format = ".3f"
+reference = "generating model"
+domain = "M"
+requires = "noisy"
+
+[[metrics]]
+layer = 1
+label = "average fold error, AFE (bias), of the noise floor"
+key = "afe"
+group = "fold_floor"
+format = ".3f"
+reference = "generating model"
+domain = "M"
+requires = "noisy"
+
+[[metrics]]
+layer = 1
+label = "share within {value:g}-fold, of the noise floor"
+key = "within_{value:g}"
+group = "fold_floor"
+values = "fold_factors"
+format = ".3f"
+reference = "generating model"
+domain = "M"
+requires = "noisy"
+
+[[metrics]]
+layer = 1
+label = "RMSE of the logarithms, of the noise floor"
+key = "log_rmse"
+group = "fold_floor"
+format = ".4g"
+reference = "generating model"
+domain = "M"
+requires = "noisy"
+
+[[metrics]]
+layer = 1
+label = "normalized absolute error, of the noise floor"
+key = "nae"
+group = "fold_floor"
+format = ".4g"
+reference = "generating model"
+domain = "M"
+requires = "noisy"
 
 # --- layer 1, the endpoints of the curve ---
 [[metrics]]
@@ -728,9 +848,11 @@ label = "seed_spread"
 section = "layer2"
 caption = "Error on the test patients of every final run"
 description = """
-A point is one final run, the line the mean over the runs. Points close together are a result which \
-does not depend on the seed; a wide spread or a single run far away means that a difference to \
-another variant of that size is no evidence."""
+A point is one final run, the orange line the mean over the runs, one panel per measure and one \
+position on the axis per observable. Points close together are a result which does not depend on \
+the seed; a wide spread or a single run far away means that a difference to another variant of that \
+size is no evidence. A measure which no run holds is left out, so in the regime `noise_free` the \
+skill against the noise floor, which has no floor to beat, is not a panel."""
 
 [[figures]]
 label = "curve_parity"
@@ -762,11 +884,14 @@ patient which leaves the band shows how the model fails, and a poor median that 
 [[figures]]
 label = "error_over_time"
 section = "layer2"
-caption = "Error at each sampling time against the noise (seed {seed})"
+caption = "Error at each sampling time (seed {seed})"
 description = """
-The error at every sampling time next to the noise of the measurements, which is what a model \
-without error would show. A good model stays on the line of the noise; a peak above it marks the \
-phase which is described badly, a rise towards the end an error which accumulates."""
+The blue line is the error of the model at every sampling time, one panel per observable. Where the \
+data carry noise the orange dashed line is the error of the measurements themselves against the \
+truth, the noise floor, which is what a model without error would show: a good model stays on it, a \
+peak above it marks the phase which is described badly and a rise towards the end an error which \
+accumulates. In the regime `noise_free` the measurements are the truth, the floor is zero at every \
+time and is left out: the panel then shows the error of the model against the truth alone."""
 
 [[figures]]
 label = "error_by_input"
@@ -792,9 +917,12 @@ label = "calibration"
 section = "uncertainty"
 caption = "Share of the measurements inside the interval of the error model (seed {seed})"
 description = """
-The share of the measurements inside an interval against its nominal probability, per observable. A \
-good error model lies on the diagonal; below it the intervals are too narrow and the model is \
-overconfident, above it they are wider than the noise of the data."""
+The share of the measurements inside an interval against its nominal probability, one line per \
+observable, the grey diagonal the perfect error model. A good error model lies on the diagonal; \
+below it the intervals are too narrow and the model is overconfident, above it they are wider than \
+the noise of the data. In the regime `noise_free` the measurements carry no noise, so the error \
+model does not state the noise of the data but the approximation error which the model learned, and \
+the curve is read as a check of that estimate."""
 
 [[figures]]
 label = "interval_calibration"

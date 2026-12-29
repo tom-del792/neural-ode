@@ -115,11 +115,15 @@ def test_a_figure_needs_a_known_section_and_one_entry(
 
 
 def test_the_layers_of_the_rows_without_noise() -> None:
-    """Noise-free point errors appear once."""
+    """Noise-free point errors appear once: against the truth, never against the measurements."""
     protocol = default_protocol()
     keys = {metric.path[0]: metric.layer for metric in rows(protocol, True)}
     assert keys["rmse_truth"] == 2 and "rmse_data" not in keys
-    assert keys["fold"] == 1 and keys["rmse_dense"] == 2
+    # the fold errors against the measurements and those of the noise floor would repeat the truth
+    assert keys["fold_truth"] == 1 and "fold" not in keys and "fold_floor" not in keys
+    assert keys["rmse_dense"] == 2
+    with_noise = {metric.path[0] for metric in rows(protocol, False)}
+    assert {"fold", "fold_truth", "fold_floor"} <= with_noise
     system = {metric.key: metric for metric in rows(protocol, True, scope="system")}
     assert system["drift_p95"].layer == 3 and system["drift_p95"].domain == "G"
     assert "drift_p95" not in keys and "lag_error" in system

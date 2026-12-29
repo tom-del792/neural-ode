@@ -327,13 +327,14 @@ def test_study(
     assert best["select_loss"] == min(trial["select_loss"] for trial in study["trials"])
 
     figures = plot_study(directory)
+    # no trial trains an error model (the loss is the mean squared error): no figure of the noise is written
     assert {path.name for path in figures} == {
         "axis-training.learning_rate.png",
         "axis-network.width.png",
         "learning-curves.png",
         "grad-norm.png",
-        "noise-parameters.png",
     }
+    assert not (directory / "noise-parameters.png").exists()
     assert all(path.is_file() for path in figures)
     # a point for every finished trial in the figure of a quantity, a panel for every trial in the curves
     done = [trial for trial in study["trials"] if trial["status"] == "ok"]
@@ -359,8 +360,6 @@ def test_study(
     assert not width.patches  # no equivalence band before the best trial is repeated
     # one gradient norm line per trial, from the log of the training
     assert len(drawn["grad-norm.png"].axes[0].lines) == len(done)
-    # no trial trains an error model (the loss is the mean squared error): the figure says so
-    assert "no finished trial trains" in drawn["noise-parameters.png"].axes[0].texts[0].get_text()
 
     result = repeat(directory, n_seeds=2)
     assert result["trial"] == best["trial"] and result["seeds"] == [0, 1]
@@ -410,14 +409,17 @@ def test_a_study_of_arms_has_a_figure_per_arm_and_a_record_of_its_cells(
     # the arms see the same learning rates
     rates = [trial["values"]["training.learning_rate"] for trial in study["trials"]]
     assert rates[0] == rates[1] and rates[2] == rates[3]
-    assert {path.name for path in plot_study(directory)} >= {
-        "axis-arms.png",
-        "axis-training.learning_rate.png",
-    }
+    written = {path.name for path in plot_study(directory)}
+    assert written >= {"axis-arms.png", "axis-training.learning_rate.png"}
     axis = drawn["axis-arms.png"].axes[0]
     assert [label.get_text() for label in axis.get_xticklabels()] == ["mse", "nll, free"]
     free = [t for t in study["trials"] if t["arm"] == "nll, free"]
     assert "nll, free" in write_record(directory).read_text()
+    if regime == "noise_free":
+        # the data have no noise to compare a learned error model with: no figure and no empty file
+        assert "noise-parameters.png" not in written
+        assert not (directory / "noise-parameters.png").exists()
+        return
     # the error model is drawn for the trials of the arm which trains it, against the noise of the data
     noise = drawn["noise-parameters.png"].axes
     assert len(noise) == 2 * len(small_config.measured_names)

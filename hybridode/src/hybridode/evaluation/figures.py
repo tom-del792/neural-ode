@@ -70,7 +70,26 @@ def plot_error_over_time(path: Path, synthetic: SyntheticData, prediction: np.nd
 
     The line of the noise is the error of the measurements themselves against the truth, which is what a
     model without error would show at that time. A model is bad where its line leaves that one.
+
+    Where the data carry no noise the measurements are the truth: there the noise is zero at every time,
+    a line on the axis which says nothing, so it is left out and the panel shows the error of the model
+    against the truth alone.
     """
+    with np.errstate(invalid="ignore"):
+        noise_of = {
+            k: np.sqrt(
+                nan_mean(
+                    np.where(
+                        synthetic.mask[..., k],
+                        (synthetic.y_clean[..., k] - synthetic.y[..., k]) ** 2,
+                        np.nan,
+                    ),
+                    axis=0,
+                )
+            )
+            for k in range(len(synthetic.y_names))
+        }
+    has_noise = any(bool(np.nanmax(values) > 0) for values in noise_of.values() if np.isfinite(values).any())
     for page, shown in enumerate(pages(len(synthetic.y_names))):
         figure, axes = _grid(len(shown))
         for axis, k in zip(axes.flat, shown, strict=False):
@@ -80,24 +99,22 @@ def plot_error_over_time(path: Path, synthetic: SyntheticData, prediction: np.nd
                 model = np.sqrt(
                     nan_mean(np.where(mask, (prediction[..., k] - synthetic.y[..., k]) ** 2, np.nan), axis=0)
                 )
-                noise = np.sqrt(
-                    nan_mean(
-                        np.where(mask, (synthetic.y_clean[..., k] - synthetic.y[..., k]) ** 2, np.nan), axis=0
-                    )
+            if has_noise:
+                axis.plot(
+                    synthetic.times,
+                    noise_of[k],
+                    color=MECHANISTIC,
+                    linestyle="--",
+                    linewidth=1.4,
+                    label="noise (generating model)",
                 )
-            axis.plot(
-                synthetic.times,
-                noise,
-                color=MECHANISTIC,
-                linestyle="--",
-                linewidth=1.4,
-                label="noise (generating model)",
-            )
             axis.plot(synthetic.times, model, color=NETWORK, linewidth=1.6, label="model")
             axis.set_title(synthetic.y_names[k], fontsize=8, color=INK, loc="left")
             axis.set_xlabel("time", fontsize=8, color=INK)
-        axes[0, 0].set_ylabel("RMSE against the data", fontsize=8, color=INK)
-        axes[0, 0].legend(fontsize=7, frameon=False, labelcolor=INK)
+        label = "RMSE against the data" if has_noise else "RMSE against the truth"
+        axes[0, 0].set_ylabel(label, fontsize=8, color=INK)
+        if has_noise:
+            axes[0, 0].legend(fontsize=7, frameon=False, labelcolor=INK)
         figure.suptitle(title, fontsize=10, color=INK, x=0.01, ha="left")
         save_figure(figure, page_path(path, page))
 
@@ -440,6 +457,10 @@ def plot_seed_spread(path: Path, runs: Sequence[Path], title: str) -> None:
     A page carries at most `PER_PAGE` observables on its axis, the others go to further pages
     (`page_path`), so that the name of every observable stays readable.
 
+    Only the measures which some run holds are drawn: the skill against the noise floor is `nan` wherever
+    the data carry no noise (there is no floor to beat), so in the regime `noise_free` the figure has the
+    two panels of the error at the measured points and on the curve and no empty third one.
+
     Args:
         path: File of the figure; more observables than a page holds go to further pages.
         runs: Evaluated runs of one setting with different seeds (`metrics.json` with the test patients).
@@ -447,7 +468,17 @@ def plot_seed_spread(path: Path, runs: Sequence[Path], title: str) -> None:
     """
     records = [json.loads((run / "metrics.json").read_text())[TEST]["observables"] for run in runs]
     names = list(records[0])
-    chosen = MEASURES
+    chosen = tuple(
+        measure
+        for measure in MEASURES
+        if np.isfinite(
+            np.asarray(
+                [record[name].get(measure[0], np.nan) for record in records for name in names], dtype=float
+            )
+        ).any()
+    )
+    if not chosen:
+        return
     for page, shown in enumerate(pages(len(names))):
         figure = Figure(figsize=(0.4 + max(3.2, 0.5 * len(shown)) * len(chosen), 2.8), layout="constrained")
         axes = figure.subplots(1, len(chosen), squeeze=False)[0]

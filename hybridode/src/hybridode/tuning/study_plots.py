@@ -18,6 +18,7 @@ import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator, NullFormatter
 
+from hybridode.data.config import read_data_config
 from hybridode.setup.blocks.plotting import (
     INK,
     MECHANISTIC,
@@ -297,7 +298,16 @@ def _plot_noise(path: Path, directory: Path, study: dict) -> list[Path]:
     proportional part right, against the trial; the line is the noise of the data, which the error model
     of a trial with a fixed or bounded noise stays around and a free one can leave. Only the trials which
     train the error model (the loss `nll`) are drawn: for the others it stays at its start.
+
+    Nothing is written where there is nothing to show: a study whose finished trials all train with the
+    loss `mse` has no learned error model, and in the regime `noise_free` there is no noise of the data
+    to compare one with. The figure of a study is then not in its report.
+
+    Returns:
+        The files which were written, none if the study has no error model to show.
     """
+    if read_data_config(directory / "data.toml").regime == "noise_free":
+        return []
     models: list[tuple[int, dict]] = []
     for trial in study["trials"]:
         run = directory / f"trial-{trial['trial']:03d}"
@@ -305,21 +315,13 @@ def _plot_noise(path: Path, directory: Path, study: dict) -> list[Path]:
             continue
         if read_learning_config(run / "network.toml").training.loss == "nll":
             models.append((trial["trial"], json.loads((run / "metrics.json").read_text())["error_model"]))
-    names = list(models[0][1]) if models else []
+    if not models:
+        return []
+    names = list(models[0][1])
     written = []
     for page, rows in enumerate(pages(len(names), NOISE_PER_PAGE)):
-        figure = Figure(figsize=(6.4, 1.8 * max(len(rows), 1) + 0.6), layout="constrained")
-        axes = np.atleast_2d(figure.subplots(max(len(rows), 1), 2, squeeze=False))
-        if not names:
-            axes[0, 0].text(
-                0.5,
-                0.5,
-                "no finished trial trains an error model (loss nll)",
-                ha="center",
-                va="center",
-                color=MECHANISTIC,
-                fontsize=8,
-            )
+        figure = Figure(figsize=(6.4, 1.8 * len(rows) + 0.6), layout="constrained")
+        axes = np.atleast_2d(figure.subplots(len(rows), 2, squeeze=False))
         for row, k in enumerate(rows):
             name = names[k]
             for column, part in enumerate(("additive", "proportional")):
@@ -348,4 +350,4 @@ def _plot_noise(path: Path, directory: Path, study: dict) -> list[Path]:
         target = page_path(path, page)
         save_figure(figure, target)
         written.append(target)
-    return written or [path]
+    return written

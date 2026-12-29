@@ -175,8 +175,9 @@ def prediction_metrics(
         standard deviation which is divided by), `nrmse_truth` (`rmse_truth` relative to it) and `r2_truth`
         against the simulated values without noise at the measured points, and `rmse_curve`, `mae_curve`,
         `nrmse_curve` and `r2_curve` against the same values on all sampling times, the check of the
-        curve between the measurements; with `floors` also
-        `fold` (see `fold_errors`), with `sigma` also the shares within one and two standard deviations.
+        curve between the measurements; with `floors` also `fold` (see `fold_errors`) against the
+        measurements and `fold_truth`, the same errors against the simulated values without noise, with
+        `sigma` also the shares within one and two standard deviations.
 
     Raises:
         ValueError: The synthetic data hold patients of more than one part of the split, or `floors` come
@@ -212,6 +213,11 @@ def prediction_metrics(
         if floors is not None:
             observables[name]["fold"] = fold_errors(
                 prediction[..., k], synthetic.y[..., k], mask, float(floors[k]), factors
+            )
+            # the same multiplicative errors against the truth: with noise the two differ by the noise,
+            # and in the regime without noise they are the same numbers
+            observables[name]["fold_truth"] = fold_errors(
+                prediction[..., k], truth, mask, float(floors[k]), factors
             )
         if sigma is not None:
             observables[name] |= coverage(
