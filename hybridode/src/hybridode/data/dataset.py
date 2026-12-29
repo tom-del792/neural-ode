@@ -149,6 +149,34 @@ def generate_data(config: DataConfig) -> SyntheticData:
     )
 
 
+def placeholder_data(config: DataConfig) -> SyntheticData:
+    """The structure of the synthetic data of a case without simulating them: names, times and shapes.
+
+    The inputs are ones, because a column which the network reads as a logarithm has to be positive, the
+    measurements are zeros, and three patients stand for the three parts of the split, so that everything
+    which is built from the structure (the columns of the inputs and of the observables, the time range,
+    the solver, the shapes of the scaling) is the one of the real data. It is what a saved model is
+    rebuilt from when its dataset is not at hand: the values of the scaling and of the weights come from
+    the weights file and overwrite those of the placeholder (`setup.io.load.load_model`).
+    """
+    n = len(SPLITS)
+    n_observables = len(config.measured_names)
+    return SyntheticData(
+        times=np.asarray(config.times, dtype=float),
+        x=np.ones((n, len(config.input_names))),
+        y=np.zeros((n, len(config.times), n_observables)),
+        y_clean=np.zeros((n, len(config.times), n_observables)),
+        mask=np.ones((n, len(config.times), n_observables), dtype=bool),
+        split=np.asarray(SPLITS, dtype="<U5"),
+        x_names=config.input_names,
+        y_names=config.measured_names,
+        log_x=tuple(distribution.log for distribution in config.input_distributions),
+        n_initial=len(config.initial),
+        u0=np.zeros((n, len(config.full_names))),
+        u0_names=config.full_names,
+    )
+
+
 def _columns(config: DataConfig, names: tuple[str, ...]) -> list[int]:
     """The columns of a simulation (every observable of the file) of some of its observables."""
     return [config.observable_names.index(name) for name in names]

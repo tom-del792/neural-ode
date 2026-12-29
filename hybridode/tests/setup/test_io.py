@@ -3,8 +3,10 @@
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 
+import jax.numpy as jnp
 import numpy as np
 import pytest
 
@@ -12,7 +14,7 @@ from hybridode.data.config import ConfigError, DataConfig, read_data_config
 from hybridode.data.io import dataset, dataset_path, runs_dir
 from hybridode.evaluation.evaluate import evaluate
 from hybridode.setup.config import LearningConfig
-from hybridode.setup.io.load import load
+from hybridode.setup.io.load import load, load_model
 from hybridode.setup.io.runs import commit
 from hybridode.tuning.diagnostics import diagnose
 from hybridode.tuning.train import train
@@ -85,6 +87,26 @@ def test_run_of_a_variant_which_no_longer_exists_is_not_loaded(run: Path) -> Non
     (run / "run.json").write_text(json.dumps(record))
     with pytest.raises(ConfigError, match="variant must be one of"):
         load(run)
+
+
+def test_a_saved_model_is_loaded_without_its_dataset(run: Path, runs: Path, tmp_path: Path) -> None:
+    """A copy of the files of a run is the model: `load_model` needs neither the dataset nor the cache.
+
+    This is what lets a report carry its final models with it: the weights file holds every array, the
+    data file and the network file hold the structure.
+    """
+    data, learning, synthetic, model = load(run)
+    times, x = jnp.asarray(synthetic.times), jnp.asarray(synthetic.subset("test").x)
+    expected = np.asarray(model.predictor.predict(times, x))
+    # the files of the run, somewhere else, without the dataset and the runs directory of the record
+    copy = tmp_path / "models" / "run-00"
+    copy.mkdir(parents=True)
+    for name in ("run.json", "data.toml", "network.toml", "weights.eqx"):
+        shutil.copyfile(run / name, copy / name)
+    shutil.rmtree(runs / "datasets")
+    other_data, other_learning, loaded = load_model(copy)
+    assert (other_data.name, other_learning.name) == (data.name, learning.name)
+    np.testing.assert_allclose(np.asarray(loaded.predictor.predict(times, x)), expected)
 
 
 def test_diagnosis_and_evaluation_do_not_need_the_model_file(
