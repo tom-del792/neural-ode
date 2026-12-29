@@ -20,9 +20,11 @@ from hybridode.evaluation.figures import (
     plot_pkpd_parity,
     plot_scans,
     plot_seed_spread,
+    plot_violations,
     scan_inputs,
 )
 from hybridode.evaluation.plots import plot_fits, plot_parity, spread_subjects
+from hybridode.evaluation.surrogates import BalanceTerms, Violation
 
 
 @pytest.fixture
@@ -95,6 +97,64 @@ def test_the_encoder_which_copies_an_input_is_explained_by_it(
     # the cell is the correlation of a component with an input: a row per component, a column per input
     image = drawn["latent.png"].axes[0].images[0].get_array()
     assert image.shape == (3, 2) and image[0, 0] == pytest.approx(1.0) and image[1, 0] == 0.0
+
+
+def test_the_violations_name_their_kinds_and_show_the_tolerance(
+    synthetic: SyntheticData, tmp_path: Path, drawn: dict[str, Figure]
+) -> None:
+    """The title splits the violations by kind and a mass balance panel shows the band it may stay in."""
+    terms = BalanceTerms(
+        columns=(0,), weights=np.ones((len(synthetic.x), 1)), total=np.full(len(synthetic.x), 10.0)
+    )
+    found = [
+        Violation(row=0, kind="mass_balance", observable=None, size=0.3),
+        Violation(row=1, kind="negative", observable=synthetic.y_names[0], size=2.0),
+        Violation(row=2, kind="negative", observable=synthetic.y_names[0], size=1.0),
+    ]
+    assert plot_violations(
+        tmp_path / "violations.png", synthetic, synthetic.y_clean, found, terms, 6, "t", tolerance=0.01
+    )
+    figure = drawn["violations.png"]
+    assert "3 violations (1 mass balance, 2 negative)" in figure.get_suptitle()
+    balance, *_ = figure.axes
+    (band,) = balance.patches
+    assert (band.get_y(), band.get_height()) == pytest.approx((9.9, 0.2))
+    assert "tolerance" in band.get_label()
+
+
+def test_the_curves_of_a_patient_and_of_a_scan_draw_the_truth_over_the_model(
+    synthetic: SyntheticData, tmp_path: Path, drawn: dict[str, Figure]
+) -> None:
+    """A model which meets the truth must still be read as two curves: band below, dashed line above."""
+    rows = spread_subjects(synthetic, 2)
+    prediction = synthetic.y_clean[rows] * 1.01
+    plot_fits(tmp_path / "fits.png", synthetic, rows, synthetic.times, prediction, "t")
+    panel = drawn["fits.png"].axes[0]
+    model, truth = panel.lines
+    assert model.get_linewidth() > truth.get_linewidth() and model.get_alpha() < 1
+    assert truth.get_zorder() > model.get_zorder() and truth.get_linestyle() != "-"
+    # the measurements of a patient lie above both curves
+    assert panel.collections[0].get_zorder() > truth.get_zorder()
+
+    levels, times = 3, synthetic.times
+    inputs = scan_inputs(synthetic.x, quantiles=(0.1, 0.5, 0.9))
+    shape = (len(synthetic.x_names), levels, len(times), len(synthetic.y_names))
+    truth_curves = np.ones(shape)
+    plot_scans(
+        tmp_path / "scans.png",
+        times,
+        inputs,
+        truth_curves,
+        truth_curves * 1.02,
+        synthetic.x_names,
+        synthetic.y_names,
+        "t",
+    )
+    scan = drawn["scans.png"].axes[0]
+    assert len(scan.lines) == 2 * levels
+    # every level draws both curves, the higher level the stronger
+    alphas = [line.get_alpha() for line in scan.lines]
+    assert alphas[0] < alphas[2] < alphas[4] and all(0 < value <= 1 for value in alphas)
 
 
 def test_the_error_over_time_has_no_noise_line_where_the_data_are_the_truth(

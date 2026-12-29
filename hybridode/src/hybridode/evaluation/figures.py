@@ -6,6 +6,7 @@ Every observable is drawn, however many there are: a figure never selects from t
 """
 
 import json
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -24,6 +25,8 @@ from hybridode.setup.blocks.plotting import (
     MECHANISTIC,
     MUTED,
     NETWORK,
+    TOLERANCE,
+    draw_comparison_curves,
     page_path,
     pages,
     save_figure,
@@ -273,7 +276,10 @@ def plot_scans(
 
     Every column is a scan of one input over its low, middle and high value (the darker, the higher), the
     others at their median. This is the dose dependence and the covariate effect, which a surrogate has to
-    reproduce and the mechanistic model has by construction.
+    reproduce and the mechanistic model has by construction. Every level draws the network as a wide
+    transparent band with the mechanistic curve as a fine dashed line above it (`draw_comparison_curves`),
+    so that the levels are told apart by their brightness and the two models by their line, not by one
+    hiding the other.
 
     Args:
         path: File of the figure.
@@ -289,17 +295,19 @@ def plot_scans(
     for page, shown in enumerate(pages(len(y_names))):
         figure = Figure(figsize=(2.5 * len(x_names) + 0.8, 1.8 * len(shown) + 1.2), layout="constrained")
         axes = figure.subplots(len(shown), len(x_names), sharex=True, squeeze=False)
-        alphas = np.linspace(0.35, 1.0, n_levels)
+        alphas = np.linspace(0.45, 1.0, n_levels)
         for i, k in enumerate(shown):
             for j in range(len(x_names)):
                 axis = axes[i, j]
                 style_axis(axis)
                 for level in range(n_levels):
-                    (mechanistic,) = axis.plot(
-                        times, truth[j, level, :, k], color=MECHANISTIC, linestyle="--", alpha=alphas[level]
-                    )
-                    (network,) = axis.plot(
-                        times, prediction[j, level, :, k], color=NETWORK, alpha=alphas[level]
+                    mechanistic, network = draw_comparison_curves(
+                        axis,
+                        times,
+                        truth[j, level, :, k],
+                        times,
+                        prediction[j, level, :, k],
+                        alpha=alphas[level],
                     )
                 if i == 0:
                     values = " / ".join(f"{v:.3g}" for v in inputs[j, :, j])
@@ -507,11 +515,15 @@ def plot_violations(
     terms,
     max_shown: int,
     title: str,
+    tolerance: float | None = None,
 ) -> bool:
     """The test trajectories which break a rule, against the truth: nothing is drawn if none does.
 
     A panel is one patient and one rule: the weighted sum of the amounts against the dose for the mass
-    balance, the observable against its truth for the others.
+    balance, the observable against its truth for the others. Both curves are drawn over each other
+    (`draw_comparison_curves`), because a violation is usually small against the value and would
+    otherwise be hidden by the curve it breaks away from. A panel of the mass balance shows the band
+    which the balance may stay in, so that the size of the violation is read from the figure.
 
     Args:
         path: The file.
@@ -521,6 +533,8 @@ def plot_violations(
         terms: The mass balance of the patients (`surrogates.balance_terms`), or `None`.
         max_shown: How many violations are drawn at most.
         title: Title of the figure.
+        tolerance: The share of the dose which the mass balance may differ by, which is drawn as a band;
+            without it no band is drawn.
 
     Returns:
         Whether a figure was written, which is whether there was a violation.
@@ -529,25 +543,48 @@ def plot_violations(
         return False
     shown = list(found[:max_shown])
     figure, axes = _grid(len(shown))
+    handles: list = []
     for axis, violation in zip(axes.flat, shown, strict=False):
         style_axis(axis)
         row = violation.row
         if violation.kind == "mass_balance":
             hat, truth = terms.amount(prediction)[row], terms.amount(synthetic.y_clean)[row]
-            axis.axhline(terms.total[row], color=MUTED, linewidth=1.0, label="dose")
+            total = terms.total[row]
+            axis.axhline(total, color=MUTED, linewidth=1.0, label="dose")
+            if tolerance is not None:
+                axis.axhspan(
+                    total * (1 - tolerance),
+                    total * (1 + tolerance),
+                    color=TOLERANCE,
+                    alpha=0.5,
+                    linewidth=0,
+                    label=f"tolerance, +- {tolerance:.1%} of the dose",
+                )
             label = "mass balance"
         else:
             k = synthetic.y_names.index(violation.observable)
             hat, truth = prediction[row, :, k], synthetic.y_clean[row, :, k]
             label = f"{violation.observable}, {violation.kind.replace('_', ' ')}"
-        axis.plot(synthetic.times, truth, color=MECHANISTIC, linestyle="--", linewidth=1.4, label="truth")
-        axis.plot(synthetic.times, hat, color=NETWORK, linewidth=1.6, label="model")
+        drawn = draw_comparison_curves(axis, synthetic.times, truth, synthetic.times, hat)
+        handles = handles or [handle for handle in drawn if handle is not None]
         axis.set_title(f"patient {row}: {label}", fontsize=8, color=INK, loc="left")
         axis.set_xlabel("time", fontsize=8, color=INK)
-    axes[0, 0].legend(fontsize=7, frameon=False, labelcolor=INK)
+    axes[0, 0].legend(
+        [*axes[0, 0].get_legend_handles_labels()[0], *handles],
+        [*axes[0, 0].get_legend_handles_labels()[1], "truth", "model"],
+        fontsize=7,
+        frameon=False,
+        labelcolor=INK,
+    )
     count = f"{len(shown)} of {len(found)}" if len(found) > len(shown) else str(len(found))
+    kinds = Counter(violation.kind.replace("_", " ") for violation in found)
+    split = ", ".join(f"{number} {kind}" for kind, number in sorted(kinds.items()))
     figure.suptitle(
-        f"{title}: {count} violations, the worst first", fontsize=10, color=INK, x=0.01, ha="left"
+        f"{title}: {count} violations ({split}), the worst first",
+        fontsize=10,
+        color=INK,
+        x=0.01,
+        ha="left",
     )
     save_figure(figure, path)
     return True

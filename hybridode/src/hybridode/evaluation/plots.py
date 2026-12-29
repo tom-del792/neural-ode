@@ -8,9 +8,9 @@ from matplotlib.figure import Figure
 from hybridode.data.dataset import SyntheticData
 from hybridode.setup.blocks.plotting import (
     INK,
-    MECHANISTIC,
     MUTED,
     NETWORK,
+    draw_comparison_curves,
     page_path,
     pages,
     save_figure,
@@ -39,6 +39,10 @@ def plot_fits(
 ) -> None:
     """Time courses of single patients: measurements, mechanistic model and network.
 
+    The prediction is a wide transparent band and the truth a fine dashed line above it
+    (`draw_comparison_curves`), so that both are read where they agree. Many measurements are drawn
+    small and below the curves, which they would otherwise cover.
+
     Args:
         path: File of the figure.
         synthetic: The patients, usually the test patients.
@@ -65,22 +69,16 @@ def plot_fits(
                 axis = axes[i, j]
                 style_axis(axis)
                 mask = synthetic.mask[row, :, k]
-                (truth,) = axis.plot(
-                    synthetic.times,
-                    synthetic.y_clean[row, :, k],
-                    color=MECHANISTIC,
-                    linewidth=1.5,
-                    linestyle="--",
-                )
                 if band is not None:
                     axis.fill_between(
                         network_times, band[0][j, :, k], band[1][j, :, k], color=NETWORK, alpha=0.15, lw=0
                     )
-                (network,) = axis.plot(
+                truth, network = draw_comparison_curves(
+                    axis,
+                    synthetic.times,
+                    synthetic.y_clean[row, :, k],
                     network_times,
                     network_prediction[j, :, k],
-                    color=NETWORK,
-                    linewidth=1.8,
                 )
                 data = axis.scatter(
                     synthetic.times[mask],
@@ -89,8 +87,8 @@ def plot_fits(
                     color=MUTED if many else INK,
                     edgecolors="white",
                     linewidths=0 if many else 0.5,
-                    # many measurements lie behind the curves
-                    zorder=1 if many else 3,
+                    # many measurements lie behind the curves, few of them above both
+                    zorder=1 if many else 5,
                 )
         for i, k in enumerate(shown):
             axes[i, 0].set_ylabel(synthetic.y_names[k], fontsize=8, color=INK)

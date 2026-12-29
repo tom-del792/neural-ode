@@ -190,6 +190,7 @@ def surrogate_checks(
         terms,
         protocol.surrogates.violations_shown,
         f"{data.name}: test patients",
+        tolerance if terms is not None else None,
     ):
         shown.unlink(missing_ok=True)
     # the speed against the mechanistic model needs the model file; without it there is nothing to time

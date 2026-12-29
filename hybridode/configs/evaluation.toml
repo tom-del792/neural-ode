@@ -809,9 +809,11 @@ label = "curves"
 section = "layer1"
 caption = "Test curves at the measured points (seed {seed})"
 description = """
-Some test patients as columns and every observable as a row, the prediction with the measurements. \
-In a good model the measurements scatter around the curve at random; a run of measurements on one \
-side of it is a wrong shape, such as a peak which is missed or too late."""
+Some test patients as columns and every observable as a row: the prediction as a wide half \
+transparent blue band, the known curve as a fine orange dashed line above it and the measurements \
+as grey points, drawn small and below the curves where there are many of them. In a good model the \
+measurements scatter around the curve at random; a run of measurements on one side of it is a wrong \
+shape, such as a peak which is missed or too late."""
 
 [[figures]]
 label = "pkpd_parity"
@@ -868,8 +870,9 @@ label = "test_fits"
 section = "layer2"
 caption = "Test patients, curve between the sampling times (seed {seed})"
 description = """
-Single test patients with the measurements, the mechanistic curve and the prediction on a dense \
-grid. A good model covers the mechanistic curve also between the sampling times; waves or kinks \
+Single test patients with the measurements as points, the prediction as a wide half transparent \
+blue band on a dense grid and the mechanistic curve as a fine orange dashed line above it. A good \
+model covers the mechanistic curve also between the sampling times; waves or kinks \
 between two measurements are an interpolation which the points alone do not show."""
 
 [[figures]]
@@ -877,8 +880,10 @@ label = "extremes"
 section = "layer2"
 caption = "Best, median and worst test patient (seed {seed})"
 description = """
-The test patients with the lowest, the median and the highest error, with a band of two standard \
-deviations of the error model. A good model follows the truth even in the worst patient; a worst \
+The test patients with the lowest, the median and the highest error, one column each: the \
+prediction as a wide half transparent blue band, the truth as a fine orange dashed line above it, \
+the measurements as points and, in pale blue, two standard deviations of the error model around the \
+prediction. A good model follows the truth even in the worst patient; a worst \
 patient which leaves the band shows how the model fails, and a poor median that it fails in general."""
 
 [[figures]]
@@ -907,8 +912,9 @@ label = "scans"
 section = "layer2"
 caption = "Scans of the inputs, model and network (seed {seed})"
 description = """
-One input at a time at its low, middle and high value, the others at their median, in the \
-mechanistic model and in the network. A good model reproduces the order and the distance of the \
+One input at a time at its low, middle and high value (the brighter the line, the higher the \
+value), the others at their median: the network as a wide half transparent blue band and the \
+mechanistic model as a fine orange dashed line above it. A good model reproduces the order and the distance of the \
 curves; curves which lie together where those of the mechanistic model are apart are an effect which \
 was not learned."""
 
@@ -947,10 +953,12 @@ label = "violations"
 section = "layer3"
 caption = "Test patients which break a rule of the structure (seed {seed})"
 description = """
-The worst violations, one patient and one rule per panel, against the truth. The figure exists only \
-if a rule is broken, so a report without it is the good case; small excursions around zero are \
-harmless, a mass balance which drifts away from the dose or a cumulative amount which falls is a \
-prediction which cannot be physical."""
+The worst violations, one patient and one rule per panel: the prediction as a wide half \
+transparent blue band, the truth as a fine orange dashed line above it, and for the mass balance \
+the grey line of the dose with the green band it may stay in. The title says how many violations \
+there are and of which kind. The figure exists only if a rule is broken, so a report without it is \
+the good case; small excursions around zero are harmless, a mass balance which leaves the green \
+band or a cumulative amount which falls is a prediction which cannot be physical."""
 
 [[figures]]
 label = "field_check"

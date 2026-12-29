@@ -16,6 +16,9 @@ MUTED = "#8a8980"
 GRID = "#e4e3dc"
 #: the background of the times beyond the sampling window, where a model extrapolates
 BEYOND = "#efeee7"
+#: the band a value may stay in (the tolerance of a check) and the line which it must not cross
+TOLERANCE = "#cfe6d4"
+LIMIT = "#c43d3d"
 
 #: how a model and the truth are drawn where both are in one panel: the model is a wide, half transparent
 #: band and the truth a fine dashed line on top of it, so that neither hides the other wherever they agree

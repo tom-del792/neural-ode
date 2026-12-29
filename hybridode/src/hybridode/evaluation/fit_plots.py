@@ -20,9 +20,8 @@ from hybridode.evaluation.protocol import default_protocol
 from hybridode.setup.blocks.plotting import (
     GRID,
     INK,
-    MECHANISTIC,
     MUTED,
-    NETWORK,
+    draw_comparison_curves,
     page_path,
     pages,
     save_figure,
@@ -260,7 +259,12 @@ def select_runs(data: FitData, n: int, kind: str | None = None) -> np.ndarray:
 
 
 def _draw_curve(axis, data: FitData, prediction: np.ndarray, curve: int, alpha: float = 1.0) -> list:
-    """The measurements, the error bars, the prediction and what else is known of one curve."""
+    """The measurements, the error bars, the prediction and what else is known of one curve.
+
+    The prediction is a wide transparent band with the known curve (the truth of simulated data, else
+    the published prediction) as a fine dashed line above it (`draw_comparison_curves`), so that a curve
+    which the model meets is still read as two curves. Many measurements lie below both, drawn small.
+    """
     rows = np.flatnonzero(data.curve == curve)
     rows = rows[np.argsort(data.time[rows])]
     time = data.time[rows]
@@ -279,32 +283,26 @@ def _draw_curve(axis, data: FitData, prediction: np.ndarray, curve: int, alpha: 
             alpha=alpha,
             zorder=2,
         )
-    handles = [
-        axis.scatter(
-            time,
-            data.value[rows],
-            s=3 if many else 18,
-            color=MUTED if many else INK,
-            edgecolors="white",
-            linewidths=0 if many else 0.5,
-            alpha=alpha,
-            zorder=3,
-        ),
-        axis.plot(time, prediction[rows], color=NETWORK, linewidth=1.8, alpha=alpha, zorder=4)[0],
-    ]
+    known = None
     if np.isfinite(data.truth[rows]).any():
-        handles.append(
-            axis.plot(time, data.truth[rows], color=MECHANISTIC, linestyle="--", linewidth=1.3, alpha=alpha)[
-                0
-            ]
-        )
+        known = data.truth[rows]
     elif np.isfinite(data.published[rows]).any():
-        handles.append(
-            axis.plot(
-                time, data.published[rows], color=MECHANISTIC, linestyle="--", linewidth=1.3, alpha=alpha
-            )[0]
-        )
-    return handles
+        known = data.published[rows]
+    reference, predicted = draw_comparison_curves(
+        axis, None if known is None else time, known, time, prediction[rows], alpha=alpha
+    )
+    measurements = axis.scatter(
+        time,
+        data.value[rows],
+        s=3 if many else 18,
+        color=MUTED if many else INK,
+        edgecolors="white",
+        linewidths=0 if many else 0.5,
+        alpha=alpha,
+        # many measurements lie below the curves, which they would cover; few of them above both
+        zorder=1 if many else 5,
+    )
+    return [measurements, predicted, *([] if reference is None else [reference])]
 
 
 def _legend_names(data: FitData) -> list[str]:
