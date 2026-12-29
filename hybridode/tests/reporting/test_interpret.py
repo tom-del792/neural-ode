@@ -32,6 +32,11 @@ def test_the_prompt_holds_the_report_and_its_figures(report: Path) -> None:
     prompt = _build_prompt(report)
     assert "A table and ![a figure](splits.png)." in prompt
     assert "- splits.png" in prompt and "English" in prompt
+    # the four questions as `reporting.claims` assigns them, not shifted against each other
+    assert "calibrated uncertainty (RQ1)" in prompt
+    assert "faster than the\nmechanistic simulation at the fidelity it reaches (RQ2)" in prompt
+    assert "partially observed (RQ3)" in prompt
+    assert "beyond the inputs it was\ntrained on (RQ4)" in prompt
     assert "German" in _build_prompt(report, language="de")
     with pytest.raises(ValueError, match="unknown language"):
         _build_prompt(report, language="fr")

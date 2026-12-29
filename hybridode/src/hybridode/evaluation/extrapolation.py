@@ -14,6 +14,7 @@ from pathlib import Path
 import jax.numpy as jnp
 import numpy as np
 from matplotlib.figure import Figure
+from matplotlib.patches import Patch
 from sbml2jax.model import JaxModel
 
 from hybridode.data.config import DataConfig
@@ -24,6 +25,7 @@ from hybridode.evaluation.figures import COLORS, extreme_rows
 from hybridode.evaluation.protocol import Protocol, read_protocol
 from hybridode.setup.blocks.metrics import nrmse, rmse
 from hybridode.setup.blocks.plotting import (
+    BEYOND,
     INK,
     LIMIT,
     MUTED,
@@ -134,12 +136,13 @@ def _nrmse_over_time(prediction: np.ndarray, truth: np.ndarray, scale: np.ndarra
     return np.sqrt(np.mean((prediction - truth) ** 2, axis=0)) / scale
 
 
-def _band(axis, times: np.ndarray, members: np.ndarray, color: str = NETWORK) -> None:
+def _band(axis, times: np.ndarray, members: np.ndarray, color: str = NETWORK):
     """The range of the members of the ensemble around their mean, where there is more than one."""
-    if len(members) > 1:
-        axis.fill_between(
-            times, members.min(axis=0), members.max(axis=0), color=color, alpha=0.18, linewidth=0
-        )
+    if len(members) <= 1:
+        return None
+    return axis.fill_between(
+        times, members.min(axis=0), members.max(axis=0), color=color, alpha=0.18, linewidth=0
+    )
 
 
 def plot_extrapolation_diagnostics(
@@ -212,6 +215,8 @@ def _plot_time(
     errors = np.asarray([_nrmse_over_time(one, truth, scale) for one in members])
     written = []
     for page, shown in enumerate(pages(len(test.y_names))):
+        # the handles belong to the figure of this page, so each page names its elements anew
+        legend: list = []
         figure = Figure(figsize=(4.2 * len(rows) + 0.6, 2.0 * len(shown) + 3.0), layout="constrained")
         grid = figure.add_gridspec(len(shown) + 1, len(rows))
         for j, row in enumerate(rows):
@@ -221,9 +226,11 @@ def _plot_time(
             for i, k in enumerate(shown):
                 axis = figure.add_subplot(grid[i, j])
                 style_axis(axis)
-                _band(axis, times, members[:, row, :, k])
-                draw_comparison_curves(axis, times, truth[row, :, k], times, mean[row, :, k])
+                spread = _band(axis, times, members[:, row, :, k])
+                drawn = draw_comparison_curves(axis, times, truth[row, :, k], times, mean[row, :, k])
                 shade_beyond(axis, window_end)
+                if not legend:
+                    legend = _trajectory_legend(drawn, spread, window_end)
                 if i == 0:
                     axis.set_title(f"patient {row}\n{inputs}", fontsize=7, color=INK, loc="left")
                 if j == 0:
@@ -248,6 +255,15 @@ def _plot_time(
         bottom.set_ylabel("normalized RMSE over the test patients", fontsize=8, color=INK)
         if len(shown) <= LEGEND_LINES:
             bottom.legend(fontsize=7, frameon=False, labelcolor=INK, ncols=min(len(shown), 4))
+        figure.legend(
+            [handle for handle, _ in legend],
+            [label for _, label in legend],
+            loc="outside lower center",
+            ncols=len(legend),
+            frameon=False,
+            fontsize=7.5,
+            labelcolor=INK,
+        )
         figure.suptitle(
             f"{data.name}, {variant}: beyond the sampling window, {len(networks)} seeds",
             fontsize=10,
@@ -259,6 +275,18 @@ def _plot_time(
         save_figure(figure, target)
         written.append(target)
     return written
+
+
+def _trajectory_legend(drawn: tuple, spread, window_end: float) -> list:
+    """The elements of a panel of trajectories, named once for the whole figure."""
+    truth, model = drawn
+    handles = [
+        (truth, "mechanistic truth"),
+        (model, f"model ({'ensemble mean' if spread is not None else 'single run'})"),
+        (spread, "seed spread"),
+        (Patch(color=BEYOND), f"beyond the window (t > {window_end:g})"),
+    ]
+    return [(handle, label) for handle, label in handles if handle is not None]
 
 
 def _varying_input(train: SyntheticData) -> int | None:
@@ -332,9 +360,13 @@ def _plot_state_and_dose(
     truth = simulate_data(model, window, rows)[..., columns]
     members = _predict(networks, times, rows)
     mean = members.mean(axis=0)
-    # the error over a dense grid of the input, from well below the training range to well above it
+    # the error over a dense grid of the input, from well below the training range to well above it;
+    # an input which the network reads as a logarithm is drawn on a logarithmic axis, where equal steps
+    # would leave the decade below the training range without a single point
     start = 0.2 * low if low > 0 else low
-    grid = np.linspace(start, 2.4 * high, SCAN_POINTS)
+    logarithmic = test.log_x[column] and start > 0
+    space = np.geomspace if logarithmic else np.linspace
+    grid = space(start, 2.4 * high, SCAN_POINTS)
     grid_rows = _scan_rows(train, column, grid)
     grid_truth = simulate_data(model, window, grid_rows)[..., columns]
     grid_members = _predict(networks, times, grid_rows)
@@ -384,7 +416,7 @@ def _plot_state_and_dose(
             label=f"claim: {protocol.claims.reproduction_nrmse:g}",
         )
         error.set_yscale("log")
-        if test.log_x[column] and grid[0] > 0:
+        if logarithmic:
             error.set_xscale("log")
         error.set_xlabel(name, fontsize=8, color=INK)
         error.set_ylabel("normalized RMSE inside the window", fontsize=8, color=INK)

@@ -31,9 +31,12 @@ TIMEOUT = 1800
 COMMENTED = "report_interpreted.md"
 
 PROMPT = """You are reading the evaluation report of a hybrid neural-network ODE model of a PK/PD system.
-It belongs to a thesis which asks four questions: whether such a model reproduces the mechanistic system
-(RQ1), whether it is faster (RQ2), whether its uncertainty is calibrated (RQ3), and whether it keeps the
-structure of the system (RQ4).
+It belongs to a thesis which asks four questions: what the modelling paradigm buys and what it costs,
+that is whether such a model reproduces the mechanistic system, keeps its physical structure, stays
+independent of the solver and carries calibrated uncertainty (RQ1); whether it is faster than the
+mechanistic simulation at the fidelity it reaches (RQ2); whether it fits an output vector which is only
+partially observed (RQ3); and whether it holds beyond the sampling window and beyond the inputs it was
+trained on (RQ4).
 
 Your task: return the report below unchanged, with a comment inserted below every section, every table
 and every figure. A comment is a markdown blockquote, every one of its lines beginning with "> ". Change
