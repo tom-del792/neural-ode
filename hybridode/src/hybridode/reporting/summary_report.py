@@ -24,13 +24,18 @@ from pathlib import Path
 from hybridode.data.config import DataConfig, read_data_config
 from hybridode.data.io import runs_dir
 from hybridode.evaluation.ensemble import evaluate_ensemble
+from hybridode.evaluation.extrapolation import plot_extrapolation_diagnostics
 from hybridode.evaluation.figures import plot_seed_spread
 from hybridode.evaluation.protocol import Protocol, default_protocol
 from hybridode.evaluation.summary import summarize, with_ensemble
 from hybridode.reporting.claims import Claim, assess
 from hybridode.reporting.evaluation_section import evaluation_lines
 from hybridode.reporting.pdf import write_pdf
-from hybridode.reporting.summary_plots import plot_splits
+from hybridode.reporting.summary_plots import (
+    plot_domain_comparison,
+    plot_solver_uncertainty_summary,
+    plot_splits,
+)
 from hybridode.reporting.text import ReportFigure, demoted, images, number, show, spread, table, where
 from hybridode.setup.blocks.ode import current_solver
 from hybridode.setup.config import LearningConfig, read_learning_config
@@ -84,6 +89,7 @@ def write_report(
     directory: Path | None = None,
     demonstration: str | None = None,
     pdf: bool = True,
+    extrapolation: bool = True,
 ) -> Path:
     """Writes the Single-Variant Report into a folder of its own and returns the path of its `report.md`.
 
@@ -99,6 +105,11 @@ def write_report(
         demonstration: Why the run is a demonstration (reduced subjects, trials or steps), `None` for a
             run which may enter a comparison. A run with fewer seeds than the protocol is one anyway.
         pdf: Whether `report.pdf` is written, which needs a local browser (`reporting.pdf`).
+        extrapolation: Whether the two figures of the extrapolation are drawn
+            (`evaluation.extrapolation.plot_extrapolation_diagnostics`). They load the model of every
+            final run and simulate the mechanistic model again on times and inputs which no run has
+            stored, which costs more than every other figure of the report; a test which does not look
+            at them leaves them out.
 
     Raises:
         ValueError: The runs cannot be summarized (see `summarize`).
@@ -124,7 +135,7 @@ def write_report(
     claims = assess(variant, summary, protocol, data.observed)
     figures = {
         "tuning": _tuning_figures(folder, studies, tuning),
-        "evaluation": _evaluation_figures(folder, final_runs, summary, protocol),
+        "evaluation": _evaluation_figures(folder, final_runs, summary, protocol, extrapolation),
     }
     overview = {
         "created": created.isoformat(timespec="seconds"),
@@ -716,18 +727,38 @@ def _tuning_figures(folder: Path, studies: list[Path], tuning: list[dict]) -> li
 
 
 def _evaluation_figures(
-    folder: Path, final_runs: list[Path], summary: dict, protocol: Protocol
+    folder: Path,
+    final_runs: list[Path],
+    summary: dict,
+    protocol: Protocol,
+    extrapolation: bool = True,
 ) -> list[ReportFigure]:
     """The figures of the evaluation protocol which exist, in its order, next to the report.
 
-    Those of a run are copied from the first final run. The error on the parts of the split and the seed
-    spread are drawn here from all of them, the calibration of the ensemble was drawn with its scores. A
-    figure of many observables has further pages, drawn or copied, which are shown after its first.
+    Those of a run are copied from the first final run. The figures over all final runs are drawn here:
+    the error on the parts of the split, the seed spread and the three domains from their numbers, the
+    two of the extrapolation from their models (`evaluation.extrapolation`, left out with
+    `extrapolation=False`); the calibration of the ensemble was drawn with its scores. A figure of many
+    observables has further pages, drawn or copied, which are shown after its first.
     """
     plot_splits(folder / _file("splits"), summary, "error on the parts of the split")
+    plot_domain_comparison(
+        folder / _file("domain_comparison"),
+        summary,
+        protocol.claims.reproduction_nrmse,
+        "error of every observable on the three domains",
+    )
+    plot_solver_uncertainty_summary(folder / _file("solver_uncertainty_summary"), summary, protocol)
     if len(final_runs) > 1:
         title = "error on the test patients over the seeds"
         plot_seed_spread(folder / _file("seed_spread"), final_runs, title)
+    if extrapolation:
+        plot_extrapolation_diagnostics(
+            final_runs,
+            folder / _file("extrapolation_time"),
+            folder / _file("extrapolation_state_dose"),
+            protocol,
+        )
     figures: list[ReportFigure] = []
     for spec in protocol.figures:
         title = spec.caption.format(seed=summary["seeds"][0], runs=len(final_runs))

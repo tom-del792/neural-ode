@@ -39,6 +39,7 @@ FAMILIES = ("fold_factors", "coverage_sd")
 FIGURE_SECTIONS = {
     "layer1": "Layer 1: classical PK/PD",
     "layer2": "Layer 2: machine learning",
+    "extrapolation": "Extrapolation: beyond the window and beyond the inputs",
     "uncertainty": "Uncertainty",
     "layer3": "Layer 3: model- and system-specific",
 }

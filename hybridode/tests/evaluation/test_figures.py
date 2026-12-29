@@ -20,6 +20,7 @@ from hybridode.evaluation.figures import (
     plot_pkpd_parity,
     plot_scans,
     plot_seed_spread,
+    plot_structure_diagnostics,
     plot_violations,
     scan_inputs,
 )
@@ -391,3 +392,23 @@ def test_figures(tmp_path: Path, small_synthetic: SyntheticData, drawn: dict[str
         points = axis.collections[0].get_offsets()
         assert points.shape == (small_synthetic.y[..., k].size, 2)
         np.testing.assert_allclose(points[:, 1], small_synthetic.y[..., k].ravel())
+
+
+def test_the_structure_diagnostics_show_both_panels_or_none(
+    synthetic: SyntheticData, tmp_path: Path, drawn: dict[str, Figure]
+) -> None:
+    """The balance of every patient and the early phase of the observable which goes negative most."""
+    terms = BalanceTerms(
+        columns=(0,), weights=np.ones((len(synthetic.x), 1)), total=np.full(len(synthetic.x), 10.0)
+    )
+    prediction = synthetic.y_clean.copy()
+    prediction[:, 0, 0] = -1.0
+    path = tmp_path / "structure.png"
+    assert plot_structure_diagnostics(path, synthetic, prediction, terms, 0.01, [synthetic.y_names[0]], "t")
+    balance, early = drawn["structure.png"].axes[:2]
+    assert "mass balance" in balance.get_title("left") and "outside the tolerance" in balance.get_title(
+        "left"
+    )
+    assert f"{synthetic.y_names[0]} below zero in" in early.get_title("left")
+    # nothing to show: neither a balance nor an observable which cannot be negative
+    assert not plot_structure_diagnostics(path, synthetic, prediction, None, 0.01, [], "t")

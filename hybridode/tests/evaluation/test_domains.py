@@ -13,10 +13,16 @@ from hybridode.data.config import ConfigError, DataConfig, read_data_config, wit
 from hybridode.data.dataset import SyntheticData, population_scale
 from hybridode.data.io import dataset
 from hybridode.data.simulate import mechanistic_model
-from hybridode.evaluation.extrapolation import extrapolation_metrics, extrapolation_times
+from hybridode.evaluation.extrapolation import (
+    extrapolation_metrics,
+    extrapolation_times,
+    plot_extrapolation_diagnostics,
+)
 from hybridode.evaluation.interpolation import dense_times, interpolation_metrics
 from hybridode.evaluation.protocol import default_protocol, read_protocol
+from hybridode.setup.config import LearningConfig
 from hybridode.setup.variants.a_mechanistic import MechanisticModel
+from hybridode.tuning.train import train
 
 
 def test_interpolation_metrics_integrates_from_t0(lotka_config: DataConfig) -> None:
@@ -125,3 +131,22 @@ def test_the_key_is_no_part_of_the_dataset(
     longer = _with_stop(small_data, tmp_path, 400.0)
     assert dataclasses.replace(longer).data_hash() == small_config.data_hash()
     assert re.search(r"\[extrapolation\]", longer.text)
+
+
+@pytest.mark.parametrize(
+    ("variant", "expected"),
+    [
+        ("b_simple_nn", ["extrapolation-time.png", "extrapolation-state-dose.png"]),
+        ("c_spline", ["extrapolation-state-dose.png"]),
+    ],
+)
+def test_the_extrapolation_diagnostics_follow_what_a_variant_can_do(
+    small_config: DataConfig, tiny: LearningConfig, tmp_path: Path, variant: str, expected: list[str]
+) -> None:
+    """Only a variant which predicts beyond the window is drawn over time; the inputs are drawn for all."""
+    runs = [train(small_config, tiny, variant=variant)]
+    written = plot_extrapolation_diagnostics(
+        runs, tmp_path / "extrapolation-time.png", tmp_path / "extrapolation-state-dose.png"
+    )
+    assert [path.name for path in written] == expected
+    assert all(path.exists() for path in written)

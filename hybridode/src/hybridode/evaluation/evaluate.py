@@ -27,6 +27,7 @@ from hybridode.evaluation.figures import (
     plot_scans,
     plot_solver_steps,
     plot_speed_accuracy,
+    plot_structure_diagnostics,
     plot_violations,
     scan_inputs,
 )
@@ -173,9 +174,10 @@ def surrogate_checks(
 ) -> dict:
     """The speed against the mechanistic model, the mass balance and the violations of a surrogate.
 
-    Writes `speed_accuracy.png` (with the model file, which the timing of the mechanistic model needs) and,
-    if a patient breaks a rule, `violations.png` (an old file of
-    a former evaluation is removed if none does). Both plotted coordinates use the same predictor.
+    Writes `speed_accuracy.png` (with the model file, which the timing of the mechanistic model needs),
+    and if a patient breaks a rule `violations.png`, the worst of them one by one, and
+    `structure_diagnostics.png`, the same two questions over all test patients at once (an old file of a
+    former evaluation is removed if none does). All plotted coordinates use the same predictor.
     """
     test = parts[TEST]
     terms = balance_terms(data.balance, test, generator)
@@ -193,6 +195,19 @@ def surrogate_checks(
         tolerance if terms is not None else None,
     ):
         shown.unlink(missing_ok=True)
+    # the same two questions over all test patients, not only over those which break a rule
+    diagnostics = directory / "structure_diagnostics.png"
+    nonnegative = [name for name, share in negative_share(prediction, test).items() if share == share]
+    if not plot_structure_diagnostics(
+        diagnostics,
+        test,
+        prediction,
+        terms,
+        tolerance,
+        nonnegative,
+        f"{data.name}, {network.output}: structure over all test patients",
+    ):
+        diagnostics.unlink(missing_ok=True)
     # the speed against the mechanistic model needs the model file; without it there is nothing to time
     timing = None
     if generator is not None:

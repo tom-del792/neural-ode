@@ -919,6 +919,47 @@ curves; curves which lie together where those of the mechanistic model are apart
 was not learned."""
 
 [[figures]]
+label = "extrapolation_time"
+section = "extrapolation"
+caption = "Beyond the sampling window: trajectories and error over the horizon ({runs} runs)"
+description = """
+Three test patients as columns and every observable as a row over the whole horizon: the mean of the \
+final runs as a wide half transparent blue band with their range around it, the mechanistic truth as \
+a fine orange dashed line, and the times after the last sampling time on a grey background behind a \
+dotted line. The panel below holds the normalized error at every time on a logarithmic axis, one \
+line per observable with the range over the runs. A good model keeps the truth behind the line and \
+its error stays near the level it had inside the window; an error which rises as soon as the grey \
+begins is a model which only interpolates. A variant which does not predict times after the last \
+sampling time has no figure here."""
+
+[[figures]]
+label = "extrapolation_state_dose"
+section = "extrapolation"
+caption = "Beyond the inputs which were trained: scan of the first varying input ({runs} runs)"
+description = """
+The first input which differs between the patients, below, inside and above the training range, one \
+column per value and one row per observable: the mean of the final runs as a wide half transparent \
+blue band with their range, the mechanistic truth as a fine orange dashed line, the columns outside \
+the range marked in their title. Below left the normalized error over a dense grid of that input on \
+a logarithmic axis, with the training range in green and the threshold of the claim as a red dotted \
+line; below right the plane of two observables with the test trajectories as a grey cloud and the \
+trajectory of the far value above it. A good model stays below the threshold over the training \
+range and leaves it slowly outside; a curve which turns away from the cloud shows where the \
+trajectory leaves the states the training visited."""
+
+[[figures]]
+label = "domain_comparison"
+section = "layer2"
+caption = "Error of every observable on the measured points, the curve and the horizon"
+description = """
+Three bars per observable on a logarithmic axis: the normalized error against the truth at the \
+measured points (M, blue), on the dense curve between them (D, green) and over the horizon beyond \
+the window (E, orange), each the mean over the final runs with one point per run, and the red dashed \
+line the threshold of the claim. Bars of a similar height are a model which interpolates and \
+extrapolates as well as it fits; a green bar far above the blue one is a model which only meets the \
+points, an orange bar far above both a model which does not leave the window."""
+
+[[figures]]
 label = "calibration"
 section = "uncertainty"
 caption = "Share of the measurements inside the interval of the error model (seed {seed})"
@@ -947,6 +988,34 @@ description = """
 The intervals with and without the spread between the members of the ensemble. The spread is useful \
 if it moves the line towards the diagonal; a line which stays below it says that the members agree \
 on the same error, a line above it that the intervals became too wide."""
+
+[[figures]]
+label = "solver_uncertainty_summary"
+section = "layer3"
+caption = "Solver and intervals against the thresholds of the claims"
+description = """
+Up to three panels, each drawn only where the runs hold it: left the error of the model with the \
+solver it was trained with against a second solver of the same order, one pair of bars per \
+observable with a point per run; in the middle the change of the prediction at ten times stricter \
+tolerances, as the RMS change, the worst patient and the largest single point, against the red \
+dashed threshold of the claim; right the share of the measurements inside an interval minus the \
+probability of the interval, per source of the uncertainty with its CRPS, with the green band of \
+the tolerance. Bars of the same height on the left and values below the line in the middle are a \
+model which is independent of its solver; a line inside the green band on the right is a model \
+whose intervals are calibrated, below it they are too narrow and above it too wide."""
+
+[[figures]]
+label = "structure_diagnostics"
+section = "layer3"
+caption = "Structure of the prediction over all test patients (seed {seed})"
+description = """
+Left the mass balance of every test patient over the time, as a share of the total it keeps, \
+coloured by that total, with the green band it may stay in and the red dashed tolerance; right the \
+early times of the observable with the most negative predictions, with the region below zero in \
+red and the number of patients in its title. Where `violations.png` shows the worst cases one by \
+one, this says whether the structure holds for the population: lines inside the green band are a \
+model which keeps the balance, a fan which opens with the time or with the dose says where it does \
+not. A panel with nothing to show is left out, and a model whose structure holds has no figure here."""
 
 [[figures]]
 label = "violations"

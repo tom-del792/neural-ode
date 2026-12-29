@@ -1,14 +1,25 @@
-"""The figure which only the summary report has: the error on the three parts of the split over the seeds."""
+"""The figures which only the summary report has: what the final runs say together, from their numbers.
 
+Every figure here is drawn from the summary of the runs (`evaluation.summary.summarize`) and from the
+protocol, never from a model: the error on the parts of the split, the error on the three domains and the
+checks of the solver and of the intervals against the thresholds of the claims. The figures which need the
+models themselves are those of the extrapolation (`evaluation.extrapolation`).
+"""
+
+from collections.abc import Sequence
 from pathlib import Path
 
+import numpy as np
 from matplotlib.figure import Figure
 
 from hybridode.data.dataset import TEST, TRAIN, VALID
 from hybridode.setup.blocks.plotting import (
     INK,
+    LIMIT,
+    MECHANISTIC,
     MUTED,
     NETWORK,
+    TOLERANCE,
     page_path,
     pages,
     save_figure,
@@ -70,3 +81,216 @@ def plot_splits(path: Path, summary: dict, title: str = "") -> None:
         heading = title or "error on the parts of the split"
         figure.suptitle(heading, fontsize=10, color=INK, x=0.02, ha="left")
         save_figure(figure, page_path(path, page))
+
+
+#: the three domains of the error against the truth, by the measure which holds each one
+DOMAINS = (
+    ("nrmse_truth", "M: the measured points", NETWORK),
+    ("nrmse_curve", "D: the curve between them", "#2e9d6a"),
+    ("nrmse_extrap", "E: beyond the window", MECHANISTIC),
+)
+
+
+def plot_domain_comparison(path: Path, summary: dict, limit: float, title: str = "") -> None:
+    """The normalized error of every observable on the three domains beside each other.
+
+    A bar is the mean over the final runs and a point one run. The three domains answer three different
+    questions with one measure: the points which were measured, the curve between them, which says
+    whether the model interpolates, and the horizon behind the window, which says whether it
+    extrapolates. A variant which cannot extrapolate has no third bar.
+
+    Args:
+        path: The file; more observables than a page holds go to further pages.
+        summary: The result of `evaluation.summary.summarize`.
+        limit: The error a surrogate has to stay below to reproduce the mechanistic model
+            (`protocol.claims.reproduction_nrmse`), drawn as a line.
+        title: Title of the figure.
+    """
+    names = list(summary["observables"])
+    drawn = [
+        (key, label, color)
+        for key, label, color in DOMAINS
+        if any(_finite(summary["observables"][name].get(key)) for name in names)
+    ]
+    if not drawn:
+        return
+    for page, shown in enumerate(pages(len(names))):
+        figure = Figure(figsize=(1.0 + max(5.4, 0.9 * len(shown)), 4.0), layout="constrained")
+        axis = figure.subplots()
+        style_axis(axis)
+        width = 0.8 / len(drawn)
+        for offset, (key, label, color) in enumerate(drawn):
+            places = np.arange(len(shown)) + (offset - (len(drawn) - 1) / 2) * width
+            entries = [summary["observables"][names[k]].get(key) for k in shown]
+            axis.bar(
+                places,
+                [entry["mean"] if _finite(entry) else 0.0 for entry in entries],
+                width=width * 0.9,
+                color=color,
+                alpha=0.55,
+                label=label,
+            )
+            for place, entry in zip(places, entries, strict=True):
+                values = [value for value in (entry or {}).get("values", []) if value == value]
+                axis.scatter([place] * len(values), values, s=12, color=color, zorder=3, linewidths=0)
+        axis.axhline(limit, color=LIMIT, linestyle="--", linewidth=1.2, label=f"claim: {limit:g}")
+        axis.set_yscale("log")
+        axis.set_xticks(range(len(shown)), [names[k] for k in shown], fontsize=7, rotation=45, ha="right")
+        axis.set_ylabel("normalized RMSE against the truth", fontsize=8, color=INK)
+        figure.legend(
+            loc="outside lower center", ncols=len(drawn) + 1, frameon=False, fontsize=7, labelcolor=INK
+        )
+        figure.suptitle(
+            title or "error of every observable on the three domains",
+            fontsize=10,
+            color=INK,
+            x=0.01,
+            ha="left",
+        )
+        save_figure(figure, page_path(path, page))
+
+
+def _finite(entry: dict | None) -> bool:
+    """Whether a spread of `summarize` holds a number."""
+    return entry is not None and entry["mean"] == entry["mean"]
+
+
+def _solver_swap(axis, summary: dict, names: list[str]) -> bool:
+    """The error of the trained solver against the one of the swap, per observable."""
+    keys = [
+        (
+            name,
+            f"solver.solver_swap.nrmse_truth.{name}.trained",
+            f"solver.solver_swap.nrmse_truth.{name}.swapped",
+        )
+        for name in names
+    ]
+    present = [(name, a, b) for name, a, b in keys if _finite(summary["evaluation"].get(a))]
+    if not present:
+        return False
+    for offset, (key, label, color) in enumerate(
+        ((1, "trained solver", NETWORK), (2, "second solver", MECHANISTIC))
+    ):
+        places = np.arange(len(present)) + (offset - 0.5) * 0.4
+        entries = [summary["evaluation"][entry[key]] for entry in present]
+        axis.bar(
+            places,
+            [entry["mean"] for entry in entries],
+            width=0.36,
+            color=color,
+            alpha=0.55,
+            label=label,
+        )
+        for place, entry in zip(places, entries, strict=True):
+            axis.scatter([place] * len(entry["values"]), entry["values"], s=10, color=color, zorder=3)
+    axis.set_xticks(
+        range(len(present)), [name for name, _, _ in present], fontsize=7, rotation=45, ha="right"
+    )
+    axis.set_ylabel("normalized RMSE against the truth", fontsize=8, color=INK)
+    axis.set_title("the same model with another solver of the same order", fontsize=8, color=INK, loc="left")
+    axis.legend(fontsize=7, frameon=False, labelcolor=INK)
+    return True
+
+
+def _numerical_error(axis, summary: dict, limit: float) -> bool:
+    """How much the prediction changes at tolerances which are ten times stricter."""
+    rows = (
+        ("e_num", "RMS change"),
+        ("e_num_max_patient", "worst patient"),
+        ("max_difference", "largest point"),
+    )
+    present = [
+        (label, summary["evaluation"][f"solver.numerical_error.{key}"])
+        for key, label in rows
+        if _finite(summary["evaluation"].get(f"solver.numerical_error.{key}"))
+    ]
+    if not present:
+        return False
+    places = np.arange(len(present))
+    axis.bar(places, [entry["mean"] for _, entry in present], width=0.5, color=NETWORK, alpha=0.55)
+    for place, (_, entry) in zip(places, present, strict=True):
+        axis.scatter([place] * len(entry["values"]), entry["values"], s=12, color=NETWORK, zorder=3)
+    axis.axhline(limit, color=LIMIT, linestyle="--", linewidth=1.2, label=f"claim: {limit:g}")
+    axis.set_yscale("log")
+    axis.set_xticks(places, [label for label, _ in present], fontsize=7)
+    axis.set_ylabel("change in units of the scale", fontsize=8, color=INK)
+    axis.set_title("ten times stricter tolerances", fontsize=8, color=INK, loc="left")
+    axis.legend(fontsize=7, frameon=False, labelcolor=INK)
+    return True
+
+
+def _calibration_gap(axis, summary: dict, levels: Sequence[float], tolerance: float) -> bool:
+    """How far the share of the measurements inside an interval is from the probability of the interval."""
+    sources = [
+        (source, color, style)
+        for source, color, style in (
+            ("measurement", NETWORK, "-"),
+            ("measurement + parameter", MECHANISTIC, "--"),
+        )
+        if any(
+            _finite(summary["evaluation"].get(f"uncertainty.{source}.pooled.coverage.{level}"))
+            for level in levels
+        )
+    ]
+    if not sources:
+        return False
+    for source, color, style in sources:
+        gaps = [
+            summary["evaluation"][f"uncertainty.{source}.pooled.coverage.{level}"]["mean"] - level
+            for level in levels
+        ]
+        crps = summary["evaluation"].get(f"uncertainty.{source}.pooled.crps")
+        label = source + (f" (CRPS {crps['mean']:.3g})" if _finite(crps) else "")
+        axis.plot(levels, gaps, color=color, linestyle=style, marker="o", linewidth=1.4, label=label)
+    axis.axhspan(-tolerance, tolerance, color=TOLERANCE, alpha=0.6, linewidth=0, label=f"+- {tolerance:g}")
+    axis.axhline(0.0, color=MUTED, linewidth=1.0)
+    axis.set_xlabel("probability of the interval", fontsize=8, color=INK)
+    axis.set_ylabel("share inside minus probability", fontsize=8, color=INK)
+    axis.set_title("calibration of the intervals", fontsize=8, color=INK, loc="left")
+    axis.legend(fontsize=7, frameon=False, labelcolor=INK)
+    return True
+
+
+def plot_solver_uncertainty_summary(path: Path, summary: dict, protocol, title: str = "") -> bool:
+    """The checks of layer 3 and of the intervals which are numbers, in up to three panels.
+
+    The panels are the swap of the solver, the change at stricter tolerances and the calibration of the
+    intervals; each is drawn only where the runs hold it, and nothing is written where none does. The
+    tables of a report hold the same numbers: this is the figure which says at a glance whether the
+    claims are met, with the threshold of each claim as a line.
+
+    Args:
+        path: The file.
+        summary: The result of `evaluation.summary.summarize`.
+        protocol: The protocol, for the thresholds of the claims and the nominal levels.
+        title: Title of the figure.
+
+    Returns:
+        Whether a figure was written.
+    """
+    names = list(summary["observables"])
+    figure = Figure(figsize=(13.2, 3.8), layout="constrained")
+    axes = figure.subplots(1, 3, squeeze=False)[0]
+    for axis in axes:
+        style_axis(axis)
+    drawn = [
+        _solver_swap(axes[0], summary, names),
+        _numerical_error(axes[1], summary, protocol.claims.solver_difference),
+        _calibration_gap(
+            axes[2], summary, protocol.uncertainty.nominal_levels, protocol.claims.coverage_tolerance
+        ),
+    ]
+    if not any(drawn):
+        return False
+    for axis, shown in zip(axes, drawn, strict=True):
+        if not shown:
+            axis.set_visible(False)
+    figure.suptitle(
+        title or "solver and intervals against the thresholds of the claims",
+        fontsize=10,
+        color=INK,
+        x=0.01,
+        ha="left",
+    )
+    save_figure(figure, path)
+    return True

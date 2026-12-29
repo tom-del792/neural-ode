@@ -13,6 +13,8 @@ from pathlib import Path
 import jax
 import jax.numpy as jnp
 import numpy as np
+from matplotlib.cm import ScalarMappable
+from matplotlib.colors import LogNorm
 from matplotlib.figure import Figure
 from scipy.stats import norm
 
@@ -22,6 +24,7 @@ from hybridode.evaluation.pkpd_metrics import auc
 from hybridode.setup.blocks.metrics import nan_mean
 from hybridode.setup.blocks.plotting import (
     INK,
+    LIMIT,
     MECHANISTIC,
     MUTED,
     NETWORK,
@@ -37,6 +40,8 @@ from hybridode.setup.blocks.plotting import (
 #: different line style
 COLORS = ("#2a78d6", "#eb6834", "#2e9d6a", "#8a5cc2", "#c9a227", "#d6477d")
 LINE_STYLES = ("-", "--", ":", "-.")
+#: the share of the window which the early times of the structure diagnostics show
+EARLY_SHARE = 0.05
 
 
 def _grid(n: int, columns: int = 3) -> tuple[Figure, np.ndarray]:
@@ -586,6 +591,120 @@ def plot_violations(
         x=0.01,
         ha="left",
     )
+    save_figure(figure, path)
+    return True
+
+
+def plot_structure_diagnostics(
+    path: Path,
+    synthetic: SyntheticData,
+    prediction: np.ndarray,
+    terms,
+    tolerance: float,
+    nonnegative: Sequence[str],
+    title: str,
+) -> bool:
+    """What the structure of the prediction does over all test patients, not only over those which break it.
+
+    The left panel is the mass balance: the difference of the weighted sum of the amounts from the total,
+    as a share of it, over the time, one line per test patient, coloured by the total (the dose), with the
+    band it may stay in. It shows whether a violation is one patient or the whole population, and whether
+    it grows with the time or with the dose. The right panel is the early times of the observable with the
+    most negative predictions, where a model which starts at zero overshoots below it; its count says in
+    how many patients it happens.
+
+    A panel which has nothing to show is left out, and a figure with neither panel is not written: a
+    model whose structure holds has no figure here, as it has no `violations.png`.
+
+    Args:
+        path: The file.
+        synthetic: The test patients.
+        prediction: The predictions of the shape of `synthetic.y`.
+        terms: The mass balance of the patients (`surrogates.balance_terms`), or `None`.
+        tolerance: The share of the total which the balance may differ by.
+        nonnegative: The observables which cannot be negative.
+        title: Title of the figure.
+
+    Returns:
+        Whether a figure was written.
+    """
+    negatives = {
+        name: int(np.sum(np.any(prediction[..., synthetic.y_names.index(name)] < 0, axis=1)))
+        for name in nonnegative
+        if name in synthetic.y_names
+    }
+    worst = max(negatives, key=lambda name: negatives[name], default=None)
+    if worst is not None and negatives[worst] == 0:
+        worst = None
+    if terms is None and worst is None:
+        return False
+    panels = int(terms is not None) + int(worst is not None)
+    figure = Figure(figsize=(5.4 * panels + 0.6, 4.0), layout="constrained")
+    axes = figure.subplots(1, panels, squeeze=False)[0]
+    index = 0
+    if terms is not None:
+        axis = axes[index]
+        index += 1
+        style_axis(axis)
+        total = terms.total
+        relative = 100 * (terms.amount(prediction) - total[:, None]) / total[:, None]
+        # the smallest totals are drawn last: a small dose has the largest relative error and would be
+        # covered by the many curves of the larger ones
+        order = np.argsort(-total)
+        colors = LogNorm(vmin=float(total.min()), vmax=float(total.max()))
+        mapping = ScalarMappable(norm=colors, cmap="viridis")
+        for row in order:
+            axis.plot(
+                synthetic.times, relative[row], color=mapping.to_rgba(total[row]), linewidth=0.9, alpha=0.8
+            )
+        axis.axhspan(
+            -100 * tolerance, 100 * tolerance, color=TOLERANCE, alpha=0.5, linewidth=0, label="tolerance"
+        )
+        for sign in (-1, 1):
+            axis.axhline(sign * 100 * tolerance, color=LIMIT, linestyle="--", linewidth=1.1)
+        figure.colorbar(mapping, ax=axis, label="total of the balance (the dose)")
+        axis.set_xlabel("time", fontsize=8, color=INK)
+        axis.set_ylabel("deviation from the mass balance [% of the total]", fontsize=8, color=INK)
+        broken = int(np.sum(np.max(np.abs(relative), axis=1) > 100 * tolerance))
+        axis.set_title(
+            f"mass balance of all {len(total)} test patients, {broken} outside the tolerance",
+            fontsize=8,
+            color=INK,
+            loc="left",
+        )
+        axis.legend(fontsize=7, frameon=False, labelcolor=INK)
+    if worst is not None:
+        axis = axes[index]
+        style_axis(axis)
+        k = synthetic.y_names.index(worst)
+        values = prediction[..., k]
+        # the early times, where a curve which starts at zero overshoots below it, or the whole window
+        # if the negative values are elsewhere
+        negative_times = synthetic.times[np.any(values < 0, axis=0)]
+        start, end = synthetic.times[0], synthetic.times[-1]
+        limit = max(start + EARLY_SHARE * (end - start), float(negative_times.max()))
+        early = synthetic.times <= limit
+        for row in range(len(values)):
+            axis.plot(synthetic.times[early], values[row][early], color=NETWORK, linewidth=0.9, alpha=0.5)
+        axis.axhspan(
+            min(float(values[:, early].min()) * 1.05, -1e-12),
+            0.0,
+            color=LIMIT,
+            alpha=0.12,
+            linewidth=0,
+            label="negative, which this observable cannot be",
+        )
+        axis.axhline(0.0, color=LIMIT, linestyle="--", linewidth=1.1)
+        axis.set_xlabel("time", fontsize=8, color=INK)
+        axis.set_ylabel(worst, fontsize=8, color=INK)
+        axis.set_title(
+            f"{worst} below zero in {negatives[worst]} of {len(values)} test patients",
+            fontsize=8,
+            color=INK,
+            loc="left",
+        )
+        axis.legend(fontsize=7, frameon=False, labelcolor=INK)
+    figure.suptitle(title, fontsize=10, color=INK, x=0.01, ha="left")
     save_figure(figure, path)
     return True
 

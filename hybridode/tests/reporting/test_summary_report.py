@@ -83,9 +83,12 @@ def test_report_without_a_study(
     shown = text.split("### Figures\n")[1].split("### Per-seed values")[0]
     parts = [shown.index(f"#### {heading}\n") for heading in FIGURE_SECTIONS.values()]
     assert parts == sorted(parts)
-    layer1, layer2, uncertainty, layer3 = (
+    layer1, layer2, extrapolation, uncertainty, layer3 = (
         shown[start:end] for start, end in zip(parts, [*parts[1:], None], strict=True)
     )
+    # B predicts at any time and for any input: both extrapolation figures are drawn
+    assert "](extrapolation-time.png)" in extrapolation
+    assert "](extrapolation-state-dose.png)" in extrapolation
     assert "](goodness-of-fit.png)" in layer1 and "](pkpd-parity.png)" in layer1
     assert "](splits.png)" in layer2 and "](seed-spread.png)" in layer2 and "](scans.png)" in layer2
     assert "](interval-calibration-ensemble.png)" in uncertainty and "2 final runs" in uncertainty
@@ -300,7 +303,10 @@ def test_a_wide_output_vector_is_drawn_and_shown_in_pages(tmp_path: Path) -> Non
         runs.append(run)
     folder = tmp_path / "report"
     folder.mkdir()
-    figures = summary_report._evaluation_figures(folder, runs, summary, default_protocol())
+    # the runs here are stubs without a model: the extra simulations of the extrapolation are left out
+    figures = summary_report._evaluation_figures(
+        folder, runs, summary, default_protocol(), extrapolation=False
+    )
 
     pages = [figure.file for figure in figures]
     assert pages == [
@@ -310,6 +316,9 @@ def test_a_wide_output_vector_is_drawn_and_shown_in_pages(tmp_path: Path) -> Non
         "seed-spread.png",
         "seed-spread-02.png",
         "seed-spread-03.png",
+        "domain-comparison.png",
+        "domain-comparison-02.png",
+        "domain-comparison-03.png",
     ]
     for figure in figures:
         found = re.search(r"-(\d{2})\.png$", figure.file)
