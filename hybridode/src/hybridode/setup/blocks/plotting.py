@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import numpy as np
+from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
 #: a figure with a row or a panel per observable shows at most this many; the others go to further pages,
@@ -28,7 +29,7 @@ TRUTH_DASH = (0, (3.2, 2.4))
 
 
 def draw_comparison_curves(
-    axis,
+    axis: Axes,
     t_truth: np.ndarray | None,
     y_truth: np.ndarray | None,
     t_model: np.ndarray | None,
@@ -74,7 +75,7 @@ def draw_comparison_curves(
     return truth, model
 
 
-def shade_beyond(axis, window_end: float, label: str | None = None) -> None:
+def shade_beyond(axis: Axes, window_end: float, label: str | None = None) -> None:
     """Marks the times after the sampling window: a grey background and a dotted line at its end."""
     axis.axvspan(window_end, axis.get_xlim()[1], color=BEYOND, zorder=0, linewidth=0, label=label)
     axis.axvline(window_end, color=INK, linestyle=":", linewidth=1.0, zorder=1)

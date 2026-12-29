@@ -13,6 +13,7 @@ import numpy as np
 from matplotlib.figure import Figure
 
 from hybridode.data.dataset import TEST, TRAIN, VALID
+from hybridode.evaluation.protocol import Protocol
 from hybridode.setup.blocks.plotting import (
     INK,
     LIMIT,
@@ -251,7 +252,7 @@ def _calibration_gap(axis, summary: dict, levels: Sequence[float], tolerance: fl
     return True
 
 
-def plot_solver_uncertainty_summary(path: Path, summary: dict, protocol, title: str = "") -> bool:
+def plot_solver_uncertainty_summary(path: Path, summary: dict, protocol: Protocol, title: str = "") -> bool:
     """The checks of layer 3 and of the intervals which are numbers, in up to three panels.
 
     The panels are the swap of the solver, the change at stricter tolerances and the calibration of the
