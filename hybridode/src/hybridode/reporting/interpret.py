@@ -1,11 +1,12 @@
 """A report read by a language model: the report with a comment below every part of it.
 
-The model runs as a command line tool of the user, which is named by `HYBRIDODE_LLM_CLI`, for example
-`claude -p` or `gemini -p`: the prompt goes to its standard input. It answers with the comments alone,
-each under the heading or the figure it belongs to, and this module puts them into a copy of the report:
-a tool which had to repeat the whole report would write tens of thousands of words, and one answer which
-breaks off would lose its tables. Without that variable, or with `HYBRIDODE_NO_LLM=1`, nothing is written
-and nothing fails: the interpretation is an addition to a report, never a part of it.
+The model runs as a command line tool of the user, which the caller names or `HYBRIDODE_LLM_CLI` does,
+for example `claude -p` or `gemini -p`: the prompt goes to its standard input. It answers with the
+comments alone, each under the heading or the figure it belongs to, and this module puts them into a
+copy of the report: a tool which had to repeat the whole report would write tens of thousands of words,
+and one answer which breaks off would lose its tables. Without a command, with `command=None`, or with
+`HYBRIDODE_NO_LLM=1`, nothing is written and nothing fails: the interpretation is an addition to a
+report, never a part of it.
 """
 
 import logging
@@ -20,6 +21,8 @@ from hybridode.reporting.pdf import write_pdf
 
 logger = logging.getLogger(__name__)
 
+#: stands for the command of the environment, where `None` is the word that none is to be asked
+ENVIRONMENT = "<environment>"
 #: environment variable which holds the command of the language model
 LLM_CLI_ENV = "HYBRIDODE_LLM_CLI"
 #: environment variable which leaves every interpretation out if it is set
@@ -89,11 +92,18 @@ Here is `report.md`, to read, not to repeat:
 
 
 def _command(command: str | None) -> list[str] | None:
-    """The command of the language model, split into its parts, or `None` if there is none to run."""
+    """The command of the language model, split into its parts, or `None` if there is none to run.
+
+    `ENVIRONMENT` in place of a command reads `HYBRIDODE_LLM_CLI`; `None` is the word of the caller that
+    no model is to be asked, which the environment does not overrule.
+    """
+    if command is None:
+        logger.info("no command of a language model: no interpretation of the report")
+        return None
     if os.environ.get(NO_LLM_ENV):
         logger.info("%s is set: no interpretation of the report", NO_LLM_ENV)
         return None
-    text = command or os.environ.get(LLM_CLI_ENV)
+    text = os.environ.get(LLM_CLI_ENV) if command == ENVIRONMENT else command
     if not text:
         logger.info("%s is not set: no interpretation of the report", LLM_CLI_ENV)
         return None
@@ -193,21 +203,23 @@ def _build_prompt(directory: Path, language: str = "en") -> str:
 
 
 def interpret_report(
-    directory: Path, command: str | None = None, model: str | None = None, language: str = "en"
+    directory: Path, command: str | None = ENVIRONMENT, model: str | None = None, language: str = "en"
 ) -> Path | None:
     """The report of `directory` with a comment below every part of it, as markdown and as a PDF.
 
     Args:
         directory: The folder of a report, which holds its `report.md` and its figures.
-        command: The command of the language model; by default the one of `HYBRIDODE_LLM_CLI`.
+        command: The command of the language model; left out, the one of `HYBRIDODE_LLM_CLI`, and
+            `None` asks none, whatever the environment holds.
         model: Which model the command is to use, added to it as `--model <model>`, which the usual
             tools take (`claude`, `gemini`, `codex`); without it the command chooses.
         language: The language of the comments, 'en' or 'de'.
 
     Returns:
-        The path of the commented markdown, or `None` if no language model was asked: without a
-        command, with `HYBRIDODE_NO_LLM` set, when the command failed, or when its answer held fewer
-        than `MINIMUM` comments, which is what a tool writes when it declines or breaks off.
+        The path of the commented markdown, or `None` if no language model was asked: with `command`
+        `None`, without a command in the environment either, with `HYBRIDODE_NO_LLM` set, when the
+        command failed, or when its answer held fewer than `MINIMUM` comments, which is what a tool
+        writes when it declines or breaks off.
     """
     parts = _command(command)
     if parts is None:

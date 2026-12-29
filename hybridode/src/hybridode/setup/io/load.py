@@ -1,16 +1,19 @@
 """The model of a run of any variant, from the files of its directory."""
 
 import json
+import logging
 import shutil
 from pathlib import Path
 
 from hybridode.data.config import DataConfig, read_data_config
 from hybridode.data.dataset import SyntheticData, placeholder_data
-from hybridode.data.io import load_data, runs_dir
+from hybridode.data.io import dataset, dataset_path, load_data, runs_dir
 from hybridode.setup.config import LearningConfig, read_learning_config
 from hybridode.setup.io.checkpoint import load_weights
 from hybridode.setup.variants import TrainedModel, build
 from hybridode.setup.variants.a_mechanistic import locate_model
+
+logger = logging.getLogger(__name__)
 
 
 def load(directory: Path) -> tuple[DataConfig, LearningConfig | None, SyntheticData, TrainedModel]:
@@ -77,6 +80,10 @@ def restore_report(report_dir: Path) -> tuple[list[Path], list[Path]]:
     Args:
         report_dir: The folder of a report, which holds its `report.json`.
 
+    The dataset of the runs is generated again if the cache no longer holds it, from the `data.toml`
+    of the first model: the data of a run are the same for every seed and follow from their settings
+    alone, and an evaluation reads them from the cache.
+
     Returns:
         The runs of the final models, in the order of the report, and the studies of its tuning, those
         of them which are still in the cache.
@@ -92,8 +99,25 @@ def restore_report(report_dir: Path) -> tuple[list[Path], list[Path]]:
         if not target.exists():
             shutil.copytree(source, target)
         runs.append(target)
+    _restore_dataset(runs[0])
     studies = [runs_dir() / name for name in document.get("studies", [])]
     return runs, [study for study in studies if (study / "study.json").is_file()]
+
+
+def _restore_dataset(run: Path) -> None:
+    """Generates the dataset of a run again where the cache has none, so that an evaluation finds it."""
+    record = json.loads((run / "run.json").read_text(encoding="utf-8"))
+    wanted = runs_dir() / record["dataset"]
+    if wanted.is_file():
+        return
+    data = read_data_config(run / "data.toml")
+    logger.info("the cache holds no %s: generating the data of the report again", record["dataset"])
+    dataset(data)
+    if not wanted.is_file():
+        raise FileNotFoundError(
+            f"the data of the report are {record['dataset']}, but their settings generate "
+            f"{dataset_path(data).relative_to(runs_dir())}: the two do not belong together"
+        )
 
 
 def _carried_models(report_dir: Path) -> tuple[list[Path], dict]:

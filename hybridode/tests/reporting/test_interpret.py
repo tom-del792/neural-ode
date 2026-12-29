@@ -8,6 +8,7 @@ import pytest
 
 from hybridode.reporting.interpret import (
     COMMENTED,
+    ENVIRONMENT,
     LLM_CLI_ENV,
     NO_LLM_ENV,
     _build_prompt,
@@ -155,7 +156,7 @@ def test_a_command_is_started_by_its_path(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.delenv(NO_LLM_ENV, raising=False)
     name = Path(sys.executable).name
     monkeypatch.setenv(LLM_CLI_ENV, f'{name} -c "print()"')
-    assert _command(None) == [str(Path(shutil.which(name))), "-c", "print()"]
+    assert _command(ENVIRONMENT) == [str(Path(shutil.which(name))), "-c", "print()"]
 
 
 @pytest.mark.parametrize("command", ["", "a-command-which-no-machine-has -p"])
@@ -175,3 +176,14 @@ def test_the_switch_leaves_every_interpretation_out(report: Path, monkeypatch: p
     monkeypatch.setenv(LLM_CLI_ENV, _cli(ECHO.format(text=ANSWER)))
     assert interpret_report(report) is None
     assert not (report / COMMENTED).exists()
+
+
+def test_no_command_of_the_caller_wins_over_the_environment(
+    report: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`command=None` is a decision of the caller, which a configured command does not overrule."""
+    monkeypatch.delenv(NO_LLM_ENV, raising=False)
+    monkeypatch.setenv(LLM_CLI_ENV, _cli(ECHO.format(text=ANSWER)))
+    assert interpret_report(report, command=None) is None
+    assert not (report / COMMENTED).exists()
+    assert interpret_report(report) is not None  # left out, the command of the environment is asked

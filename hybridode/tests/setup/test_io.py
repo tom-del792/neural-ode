@@ -158,6 +158,14 @@ def test_the_runs_of_a_report_are_restored_for_another_evaluation(
     assert studies == []  # the report of this run names no study
     assert restore_report(report)[0] == restored  # a second call keeps what is there
 
+    # the cache of the datasets is gone as well: the restored run gets its data back and is evaluated
+    record = json.loads((first / "run.json").read_text())
+    shutil.rmtree(runs / "datasets")
+    restore_report(report)
+    assert (runs / record["dataset"]).is_file()
+    evaluate(first)
+    assert (first / "metrics.json").is_file()
+
 
 def test_a_report_which_carries_no_model_says_so(tmp_path: Path) -> None:
     """An older report names its runs in the cache only: that is an error, not a silent cache lookup."""
