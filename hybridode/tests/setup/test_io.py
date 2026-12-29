@@ -177,6 +177,30 @@ def test_a_report_which_carries_no_model_says_so(tmp_path: Path) -> None:
         load_report_models(tmp_path)
 
 
+def test_a_restored_run_finds_its_model_file_and_its_data(
+    small_data: Path, tiny: LearningConfig, runs: Path, tmp_path: Path
+) -> None:
+    """The copy of a run holds a relative path to the SBML file which leads nowhere from the copy."""
+    directory = tmp_path / "configs" / "data"
+    directory.mkdir(parents=True)
+    relative = os.path.relpath(ABSORPTION_SBML, directory).replace("\\", "/")
+    text = re.sub(r"^path = .*$", f'path = "{relative}"', small_data.read_text(), flags=re.MULTILINE)
+    path = directory / "absorption.toml"
+    path.write_text(text)
+    data = read_data_config(path)
+    run = train(data, tiny, variant="b_simple_nn")
+    evaluate(run)
+    report = _report_of(run, tmp_path)
+
+    shutil.rmtree(runs / "datasets")  # the cache is reset: no dataset, only the report
+    (restored, _), _ = restore_report(report)
+    record = json.loads((restored / "run.json").read_text())
+    # the place of the model does not go into the hash, so the data land in the file the run names
+    assert dataset_path(data).relative_to(runs) == Path(record["dataset"])
+    assert (runs / record["dataset"]).is_file()
+    assert evaluate(restored)["split"] == "test"
+
+
 def test_diagnosis_and_evaluation_do_not_need_the_model_file(
     small_data: Path, tiny: LearningConfig, tmp_path: Path
 ) -> None:

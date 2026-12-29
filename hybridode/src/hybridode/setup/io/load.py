@@ -110,7 +110,10 @@ def _restore_dataset(run: Path) -> None:
     wanted = runs_dir() / record["dataset"]
     if wanted.is_file():
         return
-    data = read_data_config(run / "data.toml")
+    # as in `load_model`: the copy of the data file lies where its own path to the model leads nowhere,
+    # and the place the run recorded is the one which does. The hash reads the text of the file, which
+    # that place does not change, so the data are generated into the file the run names.
+    data = locate_model(read_data_config(run / "data.toml"), record)
     logger.info("the cache holds no %s: generating the data of the report again", record["dataset"])
     dataset(data)
     if not wanted.is_file():
