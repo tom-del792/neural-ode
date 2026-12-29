@@ -10,8 +10,6 @@ import json
 import tomllib
 from pathlib import Path
 
-import numpy as np
-
 from hybridode.tuning.space import applicable, read_tuning_config
 from hybridode.tuning.study import best_trial, envelope, failures, numerics_choice, read_study, trial_of
 
@@ -85,23 +83,44 @@ def write_record(directory: Path, verdict: str = "open", trial: int | None = Non
         + ", ".join(f"{name} {count}" for name, count in counts.items())
         + ")"
     )
-    steps = [trial["solver_steps"] for trial in study["trials"] if trial.get("solver_steps")]
-    if steps:
-        consistent = [
-            trial["self_consistency"]
-            for trial in study["trials"]
-            if trial.get("self_consistency") is not None
-        ]
-        lines.append(
-            f"- Solver: up to {max(s['max'] for s in steps)} steps for one patient, largest difference "
-            f"to a solve at a tenth of the tolerances {max(consistent):.2g} of the scale"
-        )
+    lines.extend(_solver_lines(study, best))
     if tuning.consistency is not None:
         lines.extend(_numerics_lines(study, tuning.consistency))
     lines.append("- The validation numbers are optimistic, because the choice was made on them.")
     path = directory / "record.md"
     path.write_text("\n".join(lines) + "\n")
     return path
+
+
+def _solver_lines(study: dict, best: dict | None) -> list[str]:
+    """What the solver cost and how far the solves agreed, over the whole study and in the chosen trial.
+
+    The largest number over all trials belongs to the hardest setting the study tried, which in a study
+    of the tolerances is the loosest one; it is no statement about the setting which was chosen, so the
+    chosen trial is named on its own.
+    """
+    with_solver = [trial for trial in study["trials"] if trial.get("solver_steps")]
+    if not with_solver:
+        return []
+
+    def describe(trials: list[dict]) -> str | None:
+        steps = [trial["solver_steps"] for trial in trials if trial.get("solver_steps")]
+        differences = [
+            trial["self_consistency"] for trial in trials if trial.get("self_consistency") is not None
+        ]
+        if not steps:
+            return None
+        largest = f"{max(differences):.2g} of the scale" if differences else "not measured"
+        return f"up to {max(s['max'] for s in steps)} steps for one patient, largest difference {largest}"
+
+    lines = [
+        "- Solver, over all trials of the study (the hardest setting it tried, not the chosen one): "
+        f"{describe(with_solver)}; the difference is to a solve at a tenth of the tolerances"
+    ]
+    chosen = [trial for trial in with_solver if best is not None and trial["trial"] == best["trial"]]
+    if chosen and (text := describe(chosen)):
+        lines.append(f"  - chosen trial {best['trial']}: {text}")
+    return lines
 
 
 def _numerics_lines(study: dict, consistency: float) -> list[str]:
@@ -173,5 +192,5 @@ def _evidence(directory: Path, best: dict | None) -> str:
     spread = "" if loss["std"] is None else f" +- {loss['std']:.2g}"
     return (
         f"{loss['n']} seeds of trial {best['trial']}: selection loss {loss['mean']:.4g}{spread} "
-        f"(from {loss['min']:.4g} to {loss['max']:.4g}); the study had {np.round(best['select_loss'], 4)}"
+        f"(from {loss['min']:.4g} to {loss['max']:.4g}); the study had {best['select_loss']:.4g}"
     )

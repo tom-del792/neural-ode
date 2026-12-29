@@ -36,13 +36,17 @@ from hybridode.tuning.study import best_trial, read_study, trial_of
 
 #: observables of one page of the figure of the error model
 NOISE_PER_PAGE = 6
+#: what the axis figures of a study hold, written beside them: the report says it under each figure
+FIGURE_NOTES = "figures.json"
 
 
 def plot_study(directory: Path, trial: int | None = None) -> list[Path]:
     """Writes the figures of a study into its directory and returns the paths.
 
     `axis-<quantity>.png` of every sampled quantity, `axis-arms.png` for a study with arms,
-    `learning-curves.png`, `grad-norm.png` and `noise-parameters.png` (further pages `-02`, ...).
+    `learning-curves.png`, `grad-norm.png` and, where the data have noise and a trial learned an error
+    model, `noise-parameters.png` (further pages `-02`, ...). `figures.json` says what each axis figure
+    holds, which the report turns into the text under it (`FIGURE_NOTES`).
 
     Args:
         directory: The study.
@@ -53,6 +57,7 @@ def plot_study(directory: Path, trial: int | None = None) -> list[Path]:
     tuning = read_tuning_config(directory / "tuning.toml")
     band = _band(directory, study, trial)
     paths = []
+    notes = {}
     for parameter in applicable(tuning, study["variant"]):
         path = directory / f"axis-{parameter.key}.png"
         values = parameter.values
@@ -64,7 +69,7 @@ def plot_study(directory: Path, trial: int | None = None) -> list[Path]:
             return float(values.index(value)) if kind == "choice" else float(value)
 
         ticks = [str(value) for value in values] if parameter.kind == "choice" else None
-        _plot_axis(
+        notes[path.name] = _plot_axis(
             path,
             study,
             parameter.key,
@@ -78,15 +83,22 @@ def plot_study(directory: Path, trial: int | None = None) -> list[Path]:
     if tuning.arms:
         names = [arm.name for arm in tuning.arms]
         path = directory / "axis-arms.png"
-        _plot_axis(
+        notes[path.name] = _plot_axis(
             path, study, "arm", lambda trial: float(names.index(trial["arm"])), names, False, True, band
         )
         paths.append(path)
+    (directory / FIGURE_NOTES).write_text(json.dumps(notes, indent=2) + "\n")
     curves = directory / "learning-curves.png"
     _plot_curves(curves, directory, study)
     gradients = directory / "grad-norm.png"
     _plot_gradient_norm(gradients, directory, study, trial)
     return [*paths, curves, gradients, *_plot_noise(directory / "noise-parameters.png", directory, study)]
+
+
+def read_figure_notes(directory: Path) -> dict[str, dict]:
+    """What the axis figures of a study hold, by file name; empty for a study which has none."""
+    path = directory / FIGURE_NOTES
+    return json.loads(path.read_text()) if path.is_file() else {}
 
 
 def _band(directory: Path, study: dict, trial: int | None) -> tuple[float, float, int] | None:
@@ -110,8 +122,14 @@ def _plot_axis(
     log_x: bool,
     isolation: bool,
     band: tuple[float, float, int] | None,
-) -> None:
+) -> dict:
     """The selection loss of the trials against the values of one quantity.
+
+    Every element is named in one legend below the figure, of both axes together, and only the elements
+    which were drawn are named: the finished trials, for a scientific quantity the lower envelope and,
+    where the best trial was repeated, the equivalence band, the failed trials with the class of their
+    failure, and on the right axis the objective of the checkpoint of the envelope trial, named after
+    the loss which was trained (`nll` or `mse`), which is not the selection loss of the left axis.
 
     Args:
         path: The figure.
@@ -122,34 +140,48 @@ def _plot_axis(
         log_x: The axis is logarithmic.
         isolation: Draw the lower envelope, the best trial of every value, which compares scientific values.
         band: The equivalence band, `(mean, std, seeds)` of the repeated best trial, or `None`.
+
+    Returns:
+        What the figure holds, for the text which the report writes under it: `key`, `role`, `band`
+        (the seeds of the equivalence band or `None`), `failed` (the classes of failure which are
+        marked) and `objective` (the loss of the trials of the right axis, `None` without it).
     """
-    figure = Figure(figsize=(5.2, 3.2), layout="constrained")
+    figure = Figure(figsize=(5.4, 3.6), layout="constrained")
     axis = figure.subplots()
     style_axis(axis)
     done = [trial for trial in study["trials"] if trial["status"] == "ok"]
     failed = [trial for trial in study["trials"] if trial["status"] == "failed"]
-    axis.scatter(
-        [position(trial) for trial in done],
-        [trial["select_loss"] for trial in done],
-        color=MUTED,
-        s=18,
-        alpha=0.7,
-        label="finished",
+    handles, labels = [], []
+
+    def note(handle, label: str) -> None:
+        handles.append(handle)
+        labels.append(label)
+
+    note(
+        axis.scatter(
+            [position(trial) for trial in done],
+            [trial["select_loss"] for trial in done],
+            color=MUTED,
+            s=18,
+            alpha=0.7,
+        ),
+        "finished trials (left axis: selection loss)",
     )
     if isolation and done:
         lowest: dict[float, float] = {}
         for trial in done:
             at = position(trial)
             lowest[at] = min(lowest.get(at, math.inf), trial["select_loss"])
-        axis.plot(
+        (envelope,) = axis.plot(
             sorted(lowest),
             [lowest[at] for at in sorted(lowest)],
             color=NETWORK,
             marker="o",
             linewidth=1.6,
             markersize=4,
-            label="lower envelope (best trial per value)",
         )
+        note(envelope, "lower envelope (best selection loss per value)")
+    objective_loss = None
     if isolation and key != "arm" and done:
         best = [
             min((t for t in done if position(t) == at), key=lambda t: t["select_loss"])
@@ -160,23 +192,29 @@ def _plot_axis(
             directory = path.parent / f"trial-{trial['trial']:03d}"
             if (directory / "run.json").is_file() and (directory / "log.csv").is_file():
                 paired.append((position(trial), *checkpoint_losses(directory)))
+                objective_loss = read_learning_config(directory / "network.toml").training.loss
         if paired:
+            name = (objective_loss or "").upper()
             objective = axis.twinx()
-            objective.set_ylabel("training objective")
-            for idx, label, color in ((1, "train", MECHANISTIC), (2, "validation", MUTED)):
-                objective.plot(
-                    [p[0] for p in paired], [p[idx] for p in paired], color=color, marker=".", label=label
+            objective.set_ylabel(f"checkpoint {name} of the envelope trial", fontsize=8, color=INK)
+            objective.tick_params(colors=MUTED, labelsize=7, length=3)
+            styles = ((1, "train", MECHANISTIC, "--", "s"), (2, "valid", INK, ":", "D"))
+            for idx, part, color, style, marker in styles:
+                (line,) = objective.plot(
+                    [p[0] for p in paired],
+                    [p[idx] for p in paired],
+                    color=color,
+                    linestyle=style,
+                    marker=marker,
+                    markersize=4,
+                    linewidth=1.2,
                 )
-            objective.legend(loc="lower right", fontsize=6)
+                note(line, f"{part} {name} of the envelope trial (right axis)")
     if band is not None:
         mean, std, seeds = band
-        axis.axhspan(
-            mean - std,
-            mean + std,
-            color=NETWORK,
-            alpha=0.18,
-            linewidth=0,
-            label=f"equivalence band (best trial, {seeds} seeds)",
+        note(
+            axis.axhspan(mean - std, mean + std, color=NETWORK, alpha=0.18, linewidth=0),
+            f"equivalence band (best trial +- 1 SD over {seeds} seeds)",
         )
     if log_x:
         axis.set_xscale("log")
@@ -185,23 +223,35 @@ def _plot_axis(
     losses = [trial["select_loss"] for trial in done]
     if losses and min(losses) > 0 and max(losses) / min(losses) > 20:
         axis.set_yscale("log")
+    reasons = sorted({trial["failure"] for trial in failed})
     if failed:
         # failed trials have no loss: they sit on the upper edge, with the class of the failure
-        axis.scatter(
-            [position(trial) for trial in failed],
-            [1.0] * len(failed),
-            transform=axis.get_xaxis_transform(),
-            color=MECHANISTIC,
-            marker="x",
-            s=26,
-            clip_on=False,
-            label="failed: " + ", ".join(sorted({trial["failure"] for trial in failed})),
+        note(
+            axis.scatter(
+                [position(trial) for trial in failed],
+                [1.0] * len(failed),
+                transform=axis.get_xaxis_transform(),
+                color=MECHANISTIC,
+                marker="x",
+                s=26,
+                clip_on=False,
+            ),
+            f"failed trials ({', '.join(reasons)}), on the upper edge",
         )
     axis.set_xlabel(key, fontsize=8, color=INK)
-    axis.set_ylabel("selection loss on the validation patients", fontsize=8, color=INK)
-    axis.legend(frameon=False, fontsize=7, labelcolor=INK)
+    axis.set_ylabel("selection loss (validation)", fontsize=8, color=INK)
     axis.set_title(f"{study['name']}: {key}", fontsize=10, color=INK, loc="left")
+    figure.legend(
+        handles, labels, loc="outside lower center", ncols=2, frameon=False, fontsize=7, labelcolor=INK
+    )
     save_figure(figure, path)
+    return {
+        "key": key,
+        "role": "scientific" if isolation else "nuisance",
+        "band": None if band is None else band[2],
+        "failed": reasons,
+        "objective": objective_loss,
+    }
 
 
 def _plot_curves(path: Path, directory: Path, study: dict) -> None:
@@ -235,8 +285,13 @@ def _plot_curves(path: Path, directory: Path, study: dict) -> None:
         axis.plot(steps, [float(row["valid"]) for row in rows_of_log], color=MECHANISTIC, linewidth=1.2)
     for axis in axes[len(trials) :]:
         axis.set_visible(False)
-    figure.text(
-        0.01, 0.995, "blue: training patients, orange: validation patients", fontsize=7, color=MUTED, va="top"
+    # a heading of the figure, not text on top of it: as text it covered the title of the first panel
+    figure.suptitle(
+        "blue: training patients, orange: validation patients",
+        fontsize=7.5,
+        color=MUTED,
+        x=0.01,
+        ha="left",
     )
     save_figure(figure, path)
 
@@ -297,7 +352,9 @@ def _plot_noise(path: Path, directory: Path, study: dict) -> list[Path]:
     One row per observable (`NOISE_PER_PAGE` of them to a page), the additive part left and the
     proportional part right, against the trial; the line is the noise of the data, which the error model
     of a trial with a fixed or bounded noise stays around and a free one can leave. Only the trials which
-    train the error model (the loss `nll`) are drawn: for the others it stays at its start.
+    train the error model (the loss `nll`) are drawn: for the others it stays at its start. A trial whose
+    noise the study let free and one whose noise it fixed are told apart by their marker, and the best
+    trial of the study is the star, so that the value which was chosen is seen among the others.
 
     Nothing is written where there is nothing to show: a study whose finished trials all train with the
     loss `mse` has no learned error model, and in the regime `noise_free` there is no noise of the data
@@ -308,34 +365,56 @@ def _plot_noise(path: Path, directory: Path, study: dict) -> list[Path]:
     """
     if read_data_config(directory / "data.toml").regime == "noise_free":
         return []
-    models: list[tuple[int, dict]] = []
+    models: list[tuple[int, dict, str]] = []
     for trial in study["trials"]:
         run = directory / f"trial-{trial['trial']:03d}"
         if trial["status"] != "ok" or not (run / "metrics.json").is_file():
             continue
-        if read_learning_config(run / "network.toml").training.loss == "nll":
-            models.append((trial["trial"], json.loads((run / "metrics.json").read_text())["error_model"]))
+        training = read_learning_config(run / "network.toml").training
+        if training.loss == "nll":
+            model = json.loads((run / "metrics.json").read_text())["error_model"]
+            models.append((trial["trial"], model, training.noise))
     if not models:
         return []
+    best = best_trial(study)
+    chosen = None if best is None else best["trial"]
     names = list(models[0][1])
+    #: how a trial is drawn, by what the study did with the noise of its error model
+    groups = {
+        "free": ("nll, free noise", NETWORK, "o"),
+        "fixed": ("nll, fixed noise", MUTED, "s"),
+    }
     written = []
     for page, rows in enumerate(pages(len(names), NOISE_PER_PAGE)):
-        figure = Figure(figsize=(6.4, 1.8 * len(rows) + 0.6), layout="constrained")
+        figure = Figure(figsize=(6.4, 1.8 * len(rows) + 1.2), layout="constrained")
         axes = np.atleast_2d(figure.subplots(len(rows), 2, squeeze=False))
+        handles: dict[str, object] = {}
         for row, k in enumerate(rows):
             name = names[k]
             for column, part in enumerate(("additive", "proportional")):
                 axis = axes[row, column]
                 style_axis(axis)
-                axis.scatter(
-                    [trial for trial, _ in models],
-                    [model[name][part] for _, model in models],
-                    color=NETWORK,
-                    s=14,
-                )
+                for noise, (label, color, marker) in groups.items():
+                    mine = [(trial, model) for trial, model, kind in models if kind == noise]
+                    if not mine:
+                        continue
+                    handles[label] = axis.scatter(
+                        [trial for trial, _ in mine],
+                        [model[name][part] for _, model in mine],
+                        color=color,
+                        marker=marker,
+                        s=16,
+                    )
+                best_value = [model[name][part] for trial, model, _ in models if trial == chosen]
+                if best_value:
+                    handles[f"best trial ({chosen})"] = axis.scatter(
+                        [chosen], best_value, color=MECHANISTIC, marker="*", s=90, zorder=4
+                    )
                 data = models[0][1][name][f"{part}_data"]
                 if data > 0:
-                    axis.axhline(data, color=MECHANISTIC, linewidth=1.2)
+                    handles["noise of the data"] = axis.axhline(
+                        data, color=MECHANISTIC, linewidth=1.2, linestyle="--"
+                    )
                 else:
                     axis.text(
                         0.02, 0.93, "noise of the data: 0", transform=axis.transAxes, va="top", fontsize=7
@@ -346,7 +425,22 @@ def _plot_noise(path: Path, directory: Path, study: dict) -> list[Path]:
                 axis.set_title(f"{name}: {part}", fontsize=8, color=INK, loc="left")
                 if row == len(rows) - 1:
                     axis.set_xlabel("trial", fontsize=8, color=INK)
-        figure.suptitle("Data noise (orange for positive values)", fontsize=8, color=MUTED, x=0.01, ha="left")
+        figure.suptitle(
+            "learned error model of the trials against the noise of the data",
+            fontsize=8,
+            color=MUTED,
+            x=0.01,
+            ha="left",
+        )
+        figure.legend(
+            list(handles.values()),
+            list(handles),
+            loc="outside lower center",
+            ncols=min(4, len(handles)),
+            frameon=False,
+            fontsize=7,
+            labelcolor=INK,
+        )
         target = page_path(path, page)
         save_figure(figure, target)
         written.append(target)

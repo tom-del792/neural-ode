@@ -35,11 +35,17 @@ from hybridode.tuning.study import (
     read_study,
     run_study,
 )
-from hybridode.tuning.study_plots import plot_study
+from hybridode.tuning.study_plots import plot_study, read_figure_notes
 from tests.conftest import CONFIGS
 
 TUNING = CONFIGS / "tuning.toml"
 ROUNDS = ("01_numerics", "02_trainability", "03_objective", "04_capacity")
+
+
+def _legend(figure: Figure) -> list[str]:
+    """The labels of the one legend of a figure, which names every element of all its axes."""
+    (legend,) = figure.legends
+    return [text.get_text() for text in legend.get_texts()]
 
 
 def _config(trials: int = 12, **fixed: object) -> TuningConfig:
@@ -344,20 +350,39 @@ def test_study(
     # the isolation curve is the lower envelope of the scientific quantity, none of a nuisance quantity
     width = drawn["axis-network.width.png"].axes[0]
     paired = drawn["axis-network.width.png"].axes[1].lines
-    assert [line.get_label() for line in paired] == ["train", "validation"]
+    assert len(paired) == 2  # the checkpoint objective of the envelope trial, training and validation
     assert len(drawn["axis-training.learning_rate.png"].axes) == 1
-    envelope_line = next(line for line in width.lines if line.get_label().startswith("lower envelope"))
+    # one legend of the whole figure names every element of both axes, and only the ones it drew
+    legend = _legend(drawn["axis-network.width.png"])
+    assert legend[0].startswith("finished trials") and "selection loss" in legend[0]
+    assert any(name.startswith("lower envelope") for name in legend)
+    assert [name for name in legend if "right axis" in name] == [
+        "train MSE of the envelope trial (right axis)",
+        "valid MSE of the envelope trial (right axis)",
+    ]
+    assert not any("equivalence band" in name for name in legend)  # the best trial is not repeated yet
+    assert not any("failed" in name for name in legend)
+    (envelope_line,) = width.lines
     lowest = {}
     for trial in done:
         lowest[trial["values"]["network.width"]] = min(
             lowest.get(trial["values"]["network.width"], 1e9), trial["select_loss"]
         )
     assert sorted(envelope_line.get_ydata()) == pytest.approx(sorted(lowest.values()))
-    assert not any(
-        line.get_label().startswith("lower")
-        for line in drawn["axis-training.learning_rate.png"].axes[0].lines
-    )
+    nuisance = _legend(drawn["axis-training.learning_rate.png"])
+    assert not any(name.startswith("lower") for name in nuisance)
+    assert not drawn["axis-training.learning_rate.png"].axes[0].lines
     assert not width.patches  # no equivalence band before the best trial is repeated
+    # what the report says under each figure comes from the study
+    notes = read_figure_notes(directory)
+    assert notes["axis-network.width.png"] == {
+        "key": "network.width",
+        "role": "scientific",
+        "band": None,
+        "failed": [],
+        "objective": "mse",
+    }
+    assert notes["axis-training.learning_rate.png"]["role"] == "nuisance"
     # one gradient norm line per trial, from the log of the training
     assert len(drawn["grad-norm.png"].axes[0].lines) == len(done)
 
@@ -376,6 +401,8 @@ def test_study(
     plot_study(directory)
     band = drawn["axis-network.width.png"].axes[0].patches
     assert len(band) == 1
+    assert any("equivalence band" in name for name in _legend(drawn["axis-network.width.png"]))
+    assert read_figure_notes(directory)["axis-network.width.png"]["band"] == 2
     spread = result["select_loss"]
     assert band[0].get_y() == pytest.approx(spread["mean"] - spread["std"])
     assert band[0].get_height() == pytest.approx(2 * spread["std"])
@@ -482,7 +509,10 @@ def test_study_of_a_variant_with_a_solver(
     assert set(numerics["difference"]) == {"Agut", "C", "E", "Aelim"} and numerics["max_difference"] >= max(
         numerics["difference"].values()
     )
-    assert "- Solver: up to" in write_record(directory).read_text()
+    record = write_record(directory).read_text()
+    # the largest number over all trials is the hardest setting the study tried, not the chosen one
+    assert "- Solver, over all trials of the study" in record and "up to" in record
+    assert f"  - chosen trial {best_trial(study)['trial']}:" in record
 
     limited = override_data_config(small_config, {"numerics.max_steps": 1})
     failed = read_study(run_study(limited, tiny, _study(tmp_path, trials=1), variant))

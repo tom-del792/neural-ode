@@ -38,6 +38,7 @@ from hybridode.setup.variants import MECHANISTIC, REGISTRY
 from hybridode.tuning.learning_curve import plot_learning_curve
 from hybridode.tuning.space import applies_to
 from hybridode.tuning.study import best_trial, failures, read_study
+from hybridode.tuning.study_plots import read_figure_notes
 
 #: the stem of a further page of a figure: `<name>-02`
 PAGE = re.compile(r"-\d{2}$")
@@ -608,25 +609,105 @@ def _copy(source: Path, folder: Path, name: str, figure: ReportFigure) -> list[R
     return copied
 
 
+#: how the figures of a study which are the same in every study are read
+STUDY_FIGURES = (
+    (
+        "learning-curves",
+        "learning curve of every trial",
+        "One panel per trial, the loss over the steps of its training: blue the training patients, "
+        "orange the validation patients. A pair of lines which falls and then lies flat is a training "
+        "which converged; a validation line which rises again while the training line falls is a trial "
+        "which is learning the training patients by heart, and a panel which says `failed` is a trial "
+        "which did not finish.",
+    ),
+    (
+        "grad-norm",
+        "norm of the gradient of every trial before clipping",
+        "One line per trial on a logarithmic axis, the dark one the best or the chosen trial. A norm "
+        "which falls or stays level is a stable training; one which grows with the steps or jumps by "
+        "decades marks a stiff or unstable problem, which the loss alone does not show.",
+    ),
+    (
+        "noise-parameters",
+        "learned error model of every trial against the noise of the data",
+        "One row per observable, the additive part left and the proportional part right, against the "
+        "number of the trial: blue circles are the trials whose noise the study let free, grey squares "
+        "those whose noise it fixed, the orange star is the best trial and the orange dashed line the "
+        "true noise of the data. A free error model near that line has found the noise; far above it "
+        "the model hides its own error in the noise, far below it is overconfident.",
+    ),
+)
+
+
+def _axis_description(note: dict | None) -> str:
+    """How to read an axis figure of a study, naming only the elements which it holds (`figures.json`).
+
+    Without a note (a study of an older run) the elements are named as they may appear.
+    """
+    selection = (
+        "The grey points are the finished trials: their selection loss on the validation patients, "
+        "which is what the setting was chosen by, over the values of the quantity (left axis)."
+    )
+    if note is None:
+        return (
+            f"{selection} Where the quantity is scientific the blue line is the lower envelope, the best "
+            "trial of every value, and the blue band the equivalence band of the repeated best trial; "
+            "failed trials sit on the upper edge as orange crosses. The legend below the figure names "
+            "every element which this figure holds."
+        )
+    parts = [selection]
+    if note["role"] == "scientific":
+        parts.append(
+            "The quantity is scientific, so the blue line is the lower envelope: the best trial of "
+            "every value, which is what the values are compared by, because the mean over the nuisance "
+            "values would punish a value whose nuisance space is harder to hit."
+        )
+    else:
+        parts.append(
+            "The quantity is a nuisance quantity: it is sampled so that the scientific values are "
+            "judged at their own best setting, and the figure is read as a check that the range was "
+            "wide enough and that the loss does not sit at its edge, not as a result of its own."
+        )
+    if note["band"]:
+        parts.append(
+            f"The blue band is the equivalence band, one standard deviation of the best trial over "
+            f"{note['band']} seeds: values whose envelope lies inside it are not distinguishable."
+        )
+    if note["objective"]:
+        name = note["objective"].upper()
+        parts.append(
+            f"The right axis carries the objective of the checkpoint of the trial on the envelope, the "
+            f"{name} which was trained, as an orange dashed line with squares for the training patients "
+            f"and a dark dotted line with diamonds for the validation patients; it is not the selection "
+            f"loss of the left axis, and the two are read apart."
+        )
+    if note["failed"]:
+        parts.append(
+            "The orange crosses on the upper edge are the trials which failed "
+            f"({', '.join(note['failed'])}); they have no loss and are placed there, not at a value."
+        )
+    return " ".join(parts)
+
+
 def _tuning_figures(folder: Path, studies: list[Path], tuning: list[dict]) -> list[ReportFigure]:
-    """Copies the figures of the studies next to the report and draws the learning curve of the last one."""
+    """Copies the figures of the studies next to the report and draws the learning curve of the last one.
+
+    Every figure is named and explained by what it holds: the figures of an axis take the elements they
+    drew from `figures.json` of the study (`tuning.study_plots.read_figure_notes`), so that nothing is
+    named which is not in the figure.
+    """
     figures: list[ReportFigure] = []
     for k, (study, record) in enumerate(zip(studies, tuning, strict=True), start=1):
-        for label, caption in (
-            ("learning-curves", "learning curve of every trial"),
-            ("grad-norm", "norm of the gradient of every trial before clipping"),
-            ("noise-parameters", "learned error model of every trial against the noise of the data"),
-        ):
-            figure = ReportFigure("", f"{record['name']}: {caption}")
+        notes = read_figure_notes(study)
+        for label, caption, description in STUDY_FIGURES:
+            figure = ReportFigure("", f"{record['name']}: {caption}", description)
             figures += _copy(study / f"{label}.png", folder, f"study{k}--{label}", figure)
         for path in sorted(study.glob("axis-*.png")):
             if PAGE.search(path.stem):
                 continue
-            title = (
-                f"{record['name']}: selection loss of the trials over {path.stem[5:]}, with the lower "
-                "envelope and the equivalence band where there are"
-            )
-            figures += _copy(path, folder, f"study{k}--{path.stem}", ReportFigure("", title))
+            title = f"{record['name']}: selection loss of the trials over {path.stem[5:]}"
+            description = _axis_description(notes.get(path.name))
+            figures += _copy(path, folder, f"study{k}--{path.stem}", ReportFigure("", title, description))
     if tuning and tuning[-1]["learning_curve"]:
         file = _file("learning_curve_data")
         plot_learning_curve(folder / file, tuning[-1]["learning_curve"], "loss over the amount of data")
