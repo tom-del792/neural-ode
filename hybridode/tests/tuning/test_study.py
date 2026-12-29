@@ -1,6 +1,7 @@
 """The tuning layer: search space, sampler, studies with their failures, repetition, figures and record."""
 
 import json
+import logging
 from dataclasses import replace
 from pathlib import Path
 
@@ -28,6 +29,8 @@ from hybridode.tuning.space import (
     sample,
 )
 from hybridode.tuning.study import (
+    _cell_label,
+    _format_trial_progress,
     best_trial,
     classify,
     failures,
@@ -573,3 +576,38 @@ def test_the_rounds_of_the_repository_apply_to_the_variants_which_declare_their_
     for variant in ("b_simple_nn", "c_spline", "d_neural_ode", "e_latent_ode"):
         assert round_applies(rounds[first], variant) == (variant in solver)
         assert all(round_applies(rounds[name], variant) for name in others)
+
+
+def test_the_progress_line_of_a_trial_names_its_cell_and_what_it_cost() -> None:
+    """One line per trial: where it stands in the study and in its cell, its time and its loss."""
+    values = _cell_label(None, {"network.width": 128, "network.depth": 3})
+    group = _cell_label("nll, free noise", {})
+    assert values == "width 128, depth 3" and group == "group: nll, free noise"
+    width = max(len(values), len(group))
+    finished = _format_trial_progress(
+        44, 120, values, width, 8, 20, {"failure": None, "select_loss": 4.898e-06, "seconds": 318.2}
+    )
+    failed = _format_trial_progress(
+        46, 120, group, width, 9, 20, {"failure": "timeout", "select_loss": None, "seconds": 1800}
+    )
+    assert finished.startswith("trial  45/120   width 128, depth 3")
+    assert finished.endswith("->  8/20    318 s   loss 4.898e-06")
+    assert failed.endswith("->  9/20   1800 s   FAILED timeout")
+    # the arrows stand below one another, whatever the cell is called
+    assert finished.index("->") == failed.index("->")
+
+
+def test_a_study_logs_one_line_per_trial(
+    small_config: DataConfig, tiny: LearningConfig, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The progress of a study is what its log says, one line for each of its trials."""
+    text = (
+        'name = "progress"\ngoal = "g"\n[budget]\ntrials_per_cell = 1\n'
+        '[space."network.width"]\nrole = "scientific"\nkind = "choice"\nvalues = [4, 8]\n'
+    )
+    with caplog.at_level(logging.INFO, logger="hybridode.tuning.study"):
+        run_study(small_config, tiny, read_tuning_config(_write(tmp_path / "p.toml", text)), "b_simple_nn")
+    lines = [record.message for record in caplog.records if record.message.startswith("trial ")]
+    assert len(lines) == 2
+    assert lines[0].startswith("trial 1/2   width 4") and "-> 1/1" in lines[0]
+    assert "loss" in lines[1] or "FAILED" in lines[1]

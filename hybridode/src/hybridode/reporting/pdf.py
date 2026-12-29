@@ -48,6 +48,10 @@ th { background: #f1f5f9; }
 tr { break-inside: avoid; }
 code { font: 0.92em Consolas, Menlo, monospace; background: #f1f5f9; }
 pre { background: #f1f5f9; padding: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+blockquote { margin: 8px 0; padding: 6px 10px; border-left: 3px solid #2563eb; background: #eff6ff; }
+blockquote > :first-child { margin-top: 0; }
+blockquote > :last-child { margin-bottom: 0; }
+blockquote table { margin: 4px 0; }
 p.figure { text-align: center; margin: 10px 0 4px; break-inside: avoid; break-after: avoid; }
 img { max-width: 100%; max-height: 215mm; }
 """

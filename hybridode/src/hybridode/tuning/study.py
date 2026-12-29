@@ -8,6 +8,7 @@ holds the files it started from (`data.toml`, `network.toml`, `tuning.toml`), on
 import json
 import logging
 import time
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -146,14 +147,40 @@ def run_study(
         "cells": [{"cell": k, "arm": arm, "values": values} for k, (arm, values) in enumerate(grid)],
         "trials": trials,
     }
+    labels = [_cell_label(arm, values) for arm, values in grid]
+    width = max(len(label) for label in labels)
+    done = Counter()
     for i, (trial, (trial_data, trial_learning)) in enumerate(zip(planned, settings, strict=True)):
         run = new_run(trial_data, trial_learning, variant, directory=directory / f"trial-{i:03d}")
         update_record(run, study=tuning.name, trial=i, values=trial.values, cell=trial.cell, arm=trial.arm)
         entry = run_trial(run, trial_data, trial_learning, synthetic, variant, tuning.time_limit)
         trials.append({"trial": i, "cell": trial.cell, "arm": trial.arm, "values": trial.values} | entry)
         (directory / "study.json").write_text(json.dumps(summary, indent=2) + "\n")
-        logger.info("trial %d of %d: %s", i + 1, len(planned), entry["failure"] or entry["select_loss"])
+        done[trial.cell] += 1
+        logger.info(
+            "%s",
+            _format_trial_progress(
+                i, len(planned), labels[trial.cell], width, done[trial.cell], tuning.trials_per_cell, entry
+            ),
+        )
     return directory
+
+
+def _cell_label(arm: str | None, values: dict) -> str:
+    """What a cell of the grid is called in the progress line: its group, its values, or both."""
+    parts = [f"group: {arm}"] if arm else []
+    parts += [f"{key.rsplit('.', 1)[-1]} {value}" for key, value in values.items()]
+    return ", ".join(parts)
+
+
+def _format_trial_progress(
+    index: int, total: int, label: str, width: int, done: int, per_cell: int, entry: dict
+) -> str:
+    """One line per trial: where it stands in the study and in its cell, how long it took, what it cost."""
+    counter = f"{index + 1:{len(str(total))}d}/{total}"
+    inside = f"{done:{len(str(per_cell))}d}/{per_cell}"
+    result = f"FAILED {entry['failure']}" if entry["failure"] else f"loss {entry['select_loss']:.3e}"
+    return f"trial {counter}   {label:<{width}} -> {inside}  {round(entry['seconds']):5d} s   {result}"
 
 
 def read_study(directory: Path) -> dict:
