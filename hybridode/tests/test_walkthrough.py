@@ -77,10 +77,10 @@ CONTRACTS = {
             "Summary",
         ),
     ),
-    "walkthrough_b_simple_nn": (("VARIANT", *BUDGET), STEPS),
-    "walkthrough_c_spline": (("VARIANT", *BUDGET), STEPS),
-    "walkthrough_d_neural_ode": (("VARIANT", *BUDGET), STEPS),
-    "walkthrough_e_latent_ode": (("VARIANT", *BUDGET), STEPS),
+    "walkthrough_b_simple_nn": (("VARIANT", *BUDGET, "FROM_REPORT"), STEPS),
+    "walkthrough_c_spline": (("VARIANT", *BUDGET, "FROM_REPORT"), STEPS),
+    "walkthrough_d_neural_ode": (("VARIANT", *BUDGET, "FROM_REPORT"), STEPS),
+    "walkthrough_e_latent_ode": (("VARIANT", *BUDGET, "FROM_REPORT"), STEPS),
     "walkthrough_model_comparison": (BUDGET, STEPS),
 }
 

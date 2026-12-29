@@ -151,6 +151,7 @@ def write_report(
         "observed": data.observed,
         "split_seed": data.split_seed,
         "runs": [where(run) for run in final_runs],
+        "models": _copy_models(final_runs, folder),
         "studies": [where(study) for study in studies],
         "status": status,
     }
@@ -176,6 +177,28 @@ def write_report(
     if pdf:
         write_pdf(report)
     return report
+
+
+#: the files of a run which a model is rebuilt and asked from, the first three of every variant
+MODEL_FILES = ("weights.eqx", "data.toml", "run.json", "network.toml", "fisher_covariance.json")
+
+
+def _copy_models(final_runs: list[Path], folder: Path) -> list[str]:
+    """Copies the model of every final run into the report and returns the folders, relative to it.
+
+    A report carries its models, so that it can be read, timed and asked again when the runs of the
+    cache are gone: the weights, the two configurations and the record of the run are small
+    (`setup.io.load.load_model` needs no dataset), the dataset itself is not copied.
+    """
+    written = []
+    for k, run in enumerate(final_runs):
+        target = folder / "models" / f"run-{k:02d}"
+        target.mkdir(parents=True)
+        for name in MODEL_FILES:
+            if (run / name).is_file():
+                shutil.copyfile(run / name, target / name)
+        written.append(target.relative_to(folder).as_posix())
+    return written
 
 
 def _status(

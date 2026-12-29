@@ -13,8 +13,9 @@ import pytest
 from hybridode.data.config import ConfigError, DataConfig, read_data_config
 from hybridode.data.io import dataset, dataset_path, runs_dir
 from hybridode.evaluation.evaluate import evaluate
+from hybridode.reporting.summary_report import write_report
 from hybridode.setup.config import LearningConfig
-from hybridode.setup.io.load import load, load_model
+from hybridode.setup.io.load import load, load_model, load_report_models, restore_report
 from hybridode.setup.io.runs import commit
 from hybridode.tuning.diagnostics import diagnose
 from hybridode.tuning.train import train
@@ -107,6 +108,65 @@ def test_a_saved_model_is_loaded_without_its_dataset(run: Path, runs: Path, tmp_
     other_data, other_learning, loaded = load_model(copy)
     assert (other_data.name, other_learning.name) == (data.name, learning.name)
     np.testing.assert_allclose(np.asarray(loaded.predictor.predict(times, x)), expected)
+
+
+def _report_of(run: Path, tmp_path: Path) -> Path:
+    """A report of `run`, which a trained variant needs twice: its seeds are those of an ensemble."""
+    second = run.parent / "second"
+    if not second.exists():
+        shutil.copytree(run, second)
+        record = json.loads((second / "run.json").read_text())
+        (second / "run.json").write_text(json.dumps(record | {"training_seed": record["training_seed"] + 1}))
+    return write_report([run, second], directory=tmp_path / "reports", extrapolation=False).parent
+
+
+def test_the_models_of_a_report_are_loaded_after_the_cache_is_gone(
+    evaluated_run: Path, runs: Path, tmp_path: Path
+) -> None:
+    """A report carries its final models: deleting the runs and their datasets changes no prediction."""
+    data, _, synthetic, model = load(evaluated_run)
+    times, x = jnp.asarray(synthetic.times), jnp.asarray(synthetic.subset("test").x)
+    expected = np.asarray(model.predictor.predict(times, x))
+    # a report of a trained variant holds the seeds of an ensemble: the same model twice is enough here
+    second = evaluated_run.parent / "second"
+    shutil.copytree(evaluated_run, second)
+    record = json.loads((second / "run.json").read_text())
+    (second / "run.json").write_text(json.dumps(record | {"training_seed": record["training_seed"] + 1}))
+    report = write_report([evaluated_run, second], directory=tmp_path / "reports", extrapolation=False).parent
+
+    document = json.loads((report / "report.json").read_text())
+    assert document["models"] == ["models/run-00", "models/run-01"]
+    for name in ("weights.eqx", "data.toml", "run.json", "network.toml"):
+        assert (report / "models" / "run-00" / name).is_file(), name
+    assert not (report / "models" / "run-00" / "dataset.npz").exists()
+    # the cache of the runs, with the datasets and the runs themselves, is gone
+    shutil.rmtree(runs)
+    (other_data, learning, loaded), _ = load_report_models(report)
+    assert other_data.name == data.name and learning is not None
+    np.testing.assert_allclose(np.asarray(loaded.predictor.predict(times, x)), expected)
+
+
+def test_the_runs_of_a_report_are_restored_for_another_evaluation(
+    evaluated_run: Path, runs: Path, tmp_path: Path
+) -> None:
+    """A restored run lies in the runs, not in the report, so that an evaluation writes into it."""
+    report = _report_of(evaluated_run, tmp_path)
+    restored, studies = restore_report(report)
+
+    first, _ = restored
+    assert first == runs / "restored" / report.name / "run-00" and (first / "weights.eqx").is_file()
+    assert studies == []  # the report of this run names no study
+    assert restore_report(report)[0] == restored  # a second call keeps what is there
+
+
+def test_a_report_which_carries_no_model_says_so(tmp_path: Path) -> None:
+    """An older report names its runs in the cache only: that is an error, not a silent cache lookup."""
+    (tmp_path / "report.json").write_text(json.dumps({"runs": ["somewhere/run"]}))
+    with pytest.raises(ValueError, match="carries no models"):
+        load_report_models(tmp_path)
+    (tmp_path / "report.json").write_text(json.dumps({"models": ["models/run-00"]}))
+    with pytest.raises(FileNotFoundError, match="which is not in it"):
+        load_report_models(tmp_path)
 
 
 def test_diagnosis_and_evaluation_do_not_need_the_model_file(

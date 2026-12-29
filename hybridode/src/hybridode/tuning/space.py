@@ -250,7 +250,8 @@ def _round(raw: dict, name: str, source: str) -> TuningConfig:
     The text of the study is the shared tables and the round written as the file of one study, which is what a
     study directory keeps; the comments of the file are not part of it.
     """
-    unknown = sorted(set(raw) - {*SHARED_TABLES, "rounds"})
+    # "figures" is the text of the figures of a round, which `read_tuning_figures` reads, not a table of one
+    unknown = sorted(set(raw) - {*SHARED_TABLES, "rounds", "figures"})
     if unknown:
         raise ConfigError(f"{source}: {unknown} are no tables of the top level (only {SHARED_TABLES})")
     if name not in raw["rounds"]:

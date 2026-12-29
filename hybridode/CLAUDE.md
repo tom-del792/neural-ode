@@ -40,7 +40,7 @@ uv run hybridode evaluate <run-directory>
 
 - **Fork workflow:** Development runs on a personal fork (`origin`) of `matthiaskoenig/neural-ode`; keep branches synced with `upstream` and never push directly to `upstream`.
 - **Never commit generated artifacts:** Datasets, weights, logs, run figures, and reports go under `HYBRIDODE_RUNS` or `hybridode/.reports/` (gitignored). Only documentation figures belong in `../docs/content/images/`.
-- **Notebooks:** Always commit walkthrough notebooks **without cell outputs** (`../docs/walkthroughs.sh` writes their text and code as pages of the docs site and executes nothing). A notebook which is run on a full budget is run as a copy under `../local/notebook-runs/`, which git ignores: the copy keeps its outputs, the notebooks under `notebooks/` stay free of them.
+- **Notebooks:** Always commit walkthrough notebooks **without cell outputs** (`../docs/walkthroughs.sh` writes their text and code as pages of the docs site and executes nothing).
 - **CI:** `.github/workflows/hybridode.yml` runs from `working-directory: hybridode` on changes under `hybridode/`, the package of `sbml2jax/` or the example models. Pre-commit config is `.pre-commit-config.yaml` at the repo root.
 
 ## Repo Overview

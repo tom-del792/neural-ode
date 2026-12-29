@@ -59,6 +59,10 @@ def test_reports_folder_is_ignored_by_git(monkeypatch: pytest.MonkeyPatch) -> No
     assert status == 0, "hybridode/.reports/ is not ignored by git"
 
 
+def document_models(folder: Path) -> list:
+    return json.loads((folder / "report.json").read_text())["models"]
+
+
 def test_report_without_a_study(
     small_config: DataConfig, tiny: LearningConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -96,6 +100,10 @@ def test_report_without_a_study(
     for figure in default_protocol().figures:
         exists = f"{figure.label.replace('_', '-')}.png" in files
         assert shown.count(figure.description) == exists, figure.label
+    # the report carries the model of every final run, so that it is read again without the cache
+    assert document_models(report.parent) == ["models/run-00", "models/run-01"]
+    for name in ("weights.eqx", "data.toml", "run.json", "network.toml"):
+        assert (report.parent / "models" / "run-00" / name).is_file(), name
     assert "Source of the uncertainty: **measurement + parameter**" in text
     assert "uncertainty.measurement + parameter.pooled.nll" not in text.split("### Per-seed values")[1]
     positions = [text.index(heading) for heading in SECTIONS]
