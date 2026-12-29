@@ -81,10 +81,12 @@ def _command(command: str | None) -> list[str] | None:
         return None
     # not posix where a path holds backslashes, and the quotes of such a path are not part of it
     parts = [part.strip('"') for part in shlex.split(text, posix=os.name != "nt")]
-    if not shutil.which(parts[0]):
+    found = shutil.which(parts[0])
+    if not found:
         logger.info("%s is not a command which this machine has: no interpretation", parts[0])
         return None
-    return parts
+    # the full path, because Windows starts a `.cmd` of a node tool only by its path, not by its name
+    return [found, *parts[1:]]
 
 
 def _build_prompt(directory: Path, language: str = "en") -> str:

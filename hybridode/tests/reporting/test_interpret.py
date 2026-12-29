@@ -1,5 +1,6 @@
 """The commented report: a language model is asked only where the user configured one."""
 
+import shutil
 import sys
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from hybridode.reporting.interpret import (
     LLM_CLI_ENV,
     NO_LLM_ENV,
     _build_prompt,
+    _command,
     interpret_report,
 )
 
@@ -52,6 +54,13 @@ def test_a_configured_command_writes_the_commented_report(
     assert path == report / COMMENTED
     assert "> comment:" in path.read_text()
     assert report.joinpath("report.md").read_text().startswith("# Report")
+
+
+def test_a_command_is_started_by_its_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A name on the path is resolved, because Windows starts a `.cmd` only by its full path."""
+    monkeypatch.delenv(NO_LLM_ENV, raising=False)
+    monkeypatch.setenv(LLM_CLI_ENV, f'{Path(sys.executable).name} -c "{DUMMY}"')
+    assert _command(None) == [str(Path(shutil.which(Path(sys.executable).name))), "-c", DUMMY]
 
 
 @pytest.mark.parametrize("command", ["", "a-command-which-no-machine-has -p"])
